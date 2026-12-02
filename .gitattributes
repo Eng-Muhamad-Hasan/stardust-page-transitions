@@ -1,0 +1,2 @@
+# Keep LF everywhere: scripts/sync.mjs --check compares generated files byte for byte.
+* text=auto eol=lf
