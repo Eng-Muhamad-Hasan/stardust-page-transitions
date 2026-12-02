@@ -79,6 +79,7 @@ export function applyAnimation(state, anim) {
     for (const [k, v] of Object.entries(vars ?? {})) {
       if (NON_VISUAL.has(k)) continue;
       if (k === 'scale') { state.scaleX = v; state.scaleY = v; }
+      else if (k === 'attr') state.attr = { ...state.attr, ...v };
       else state[k] = v;
     }
   };
@@ -96,3 +97,116 @@ export const look = (s) => ({
   scaleY: num(s.scaleY, 1),
   opacity: num(s.opacity ?? s.autoAlpha, 1),
 });
+
+/* ------------------------------------------------------------------ */
+/* Shape presets: SVG path geometry                                    */
+/* ------------------------------------------------------------------ */
+
+/** Every `attr.d` value an animation uses, in order (from and to vars, nested timelines). */
+export function collectPaths(anim, out = []) {
+  if (!anim || typeof anim !== 'object') return out;
+  if (anim.kind === 'timeline') {
+    for (const step of anim.steps) collectPaths(step, out);
+    return out;
+  }
+  for (const vars of [anim.from, anim.to]) if (vars?.attr?.d) out.push(vars.attr.d);
+  return out;
+}
+
+/**
+ * The path's structure with the numbers removed ("M # # V # Q # # # # V # z"). GSAP's
+ * attribute plugin interpolates a `d` string number by number, so every shape a preset
+ * morphs between must have the same structure, or the shape jumps instead of morphing.
+ */
+export const pathSignature = (d) =>
+  d.replace(/-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/gi, '#').replace(/\s*([A-Za-z])\s*/g, ' $1 ').replace(/\s+/g, ' ').trim();
+
+/** Flatten an absolute SVG path (M L H V Q C Z) into a polygon. Throws on other commands. */
+export function pathToPolygon(d) {
+  const tokens = d.match(/[A-Za-z]|-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/gi) ?? [];
+  const pts = [];
+  let i = 0;
+  let cmd = null;
+  let x = 0;
+  let y = 0;
+  let start = [0, 0];
+  const n = () => Number(tokens[i++]);
+  const curve = (fn) => {
+    for (let s = 1; s <= 16; s++) pts.push(fn(s / 16));
+  };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) cmd = tokens[i++];
+    switch (cmd) {
+      case 'M': x = n(); y = n(); start = [x, y]; pts.push([x, y]); cmd = 'L'; break;
+      case 'L': x = n(); y = n(); pts.push([x, y]); break;
+      case 'H': x = n(); pts.push([x, y]); break;
+      case 'V': y = n(); pts.push([x, y]); break;
+      case 'Q': {
+        const [x0, y0, cx, cy, x1, y1] = [x, y, n(), n(), n(), n()];
+        curve((t) => [(1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1]);
+        [x, y] = [x1, y1];
+        break;
+      }
+      case 'C': {
+        const [x0, y0, c1x, c1y, c2x, c2y, x1, y1] = [x, y, n(), n(), n(), n(), n(), n()];
+        const b = (a, p, q, r, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * p + 3 * (1 - t) * t * t * q + t ** 3 * r;
+        curve((t) => [b(x0, c1x, c2x, x1, t), b(y0, c1y, c2y, y1, t)]);
+        [x, y] = [x1, y1];
+        break;
+      }
+      case 'Z':
+      case 'z': [x, y] = start; pts.push([x, y]); break;
+      default:
+        throw new Error(`path command "${cmd}" not supported by the checks; use absolute M L H V Q C Z`);
+    }
+  }
+  return pts;
+}
+
+/**
+ * Share of a 40×40 grid of sample points inside the viewBox (0–100) that the path covers
+ * (even-odd rule). 1 = the whole screen is covered, 0 = nothing is.
+ */
+export function pathCoverage(d, size = 100) {
+  const poly = pathToPolygon(d);
+  let inside = 0;
+  const N = 40;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const px = ((c + 0.5) / N) * size;
+      const py = ((r + 0.5) / N) * size;
+      let hit = false;
+      for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+        const [xa, ya] = poly[a];
+        const [xb, yb] = poly[b];
+        if (ya > py !== yb > py && px < ((xb - xa) * (py - ya)) / (yb - ya) + xa) hit = !hit;
+      }
+      if (hit) inside++;
+    }
+  }
+  return inside / (N * N);
+}
+
+/** Minimal stand-ins for the DOM a `mount` needs (createElementNS, setAttribute, appendChild). */
+export function createFakeOverlay() {
+  const node = (tag) => ({
+    tag,
+    attrs: {},
+    children: [],
+    style: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    appendChild(c) { this.children.push(c); return c; },
+  });
+  const el = node('div');
+  el.ownerDocument = { createElementNS: (_ns, tag) => node(tag), createElement: (tag) => node(tag) };
+  el.replaceChildren = function () { this.children = []; };
+  return el;
+}
+
+/** Every `d` attribute set on the fake DOM by `mount`. */
+export function mountedPaths(el, out = []) {
+  if (el.attrs?.d) out.push(el.attrs.d);
+  for (const c of el.children ?? []) mountedPaths(c, out);
+  return out;
+}

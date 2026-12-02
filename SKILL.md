@@ -1,14 +1,14 @@
 ---
 name: stardust-page-transitions
-description: Stardust page transitions: add pixel-grid page transitions to an Astro, Next.js App Router or React Router project, from a library of named GSAP presets: Pixel Rain (rain), Bloom (bloom), Diagonal Sweep (sweep), Iris (iris), Scanline Flash (scanline), Shutter (shutter). A grid of squares covers the screen while the route changes, then clears to reveal the new page, with matching motion on the leaving and arriving page, a mirrored version on browser back, per-link presets and opt-out. Includes a live preview gallery so the developer can watch every effect before choosing, and an install script. Use when the user asks for Stardust or for page transitions, route transitions, transitions between pages, a pixel/mosaic/grid/block/shutter/iris transition, or names one of these presets or "demo 1-6", in an Astro or React project.
+description: Stardust page transitions: add pixel-grid and SVG-shape page transitions to an Astro, Next.js App Router or React Router project, from a library of named GSAP presets: Pixel Rain (rain), Bloom (bloom), Diagonal Sweep (sweep), Iris (iris), Scanline Flash (scanline), Shutter (shutter), Tide (tide). A grid of squares or a curved shape covers the screen while the route changes, then clears to reveal the new page, with matching motion on the leaving and arriving page, a mirrored version on browser back, per-link presets and opt-out. Includes a live preview gallery so the developer can watch every effect before choosing, and an install script. Use when the user asks for Stardust or for page transitions, route transitions, transitions between pages, a pixel/mosaic/grid/block/shutter/iris/wave/curve/liquid/SVG transition, or names one of these presets or "demo 1-6", in an Astro or React project.
 ---
 
 # Stardust page transitions
 
-Route-level page transitions on one framework-agnostic GSAP engine. Squares cover the
-screen, the route swaps underneath, squares clear to reveal the new page. The pages move with
-the squares, browser back plays the mirrored version, and each link can pick its own effect
-or opt out.
+Route-level page transitions on one framework-agnostic GSAP engine. An overlay (a grid of
+squares, or a curved SVG shape) covers the screen, the route swaps underneath, and the
+overlay clears to reveal the new page. The pages move with it, browser back plays the
+mirrored version, and each link can pick its own effect or opt out.
 
 All paths below are relative to this skill's base directory.
 
@@ -126,7 +126,7 @@ Use the snippet and file the script printed, and follow the framework reference:
   `<Outlet />`), then `Link` → `TransitionLink`, `NavLink` → `TransitionNavLink`.
 
 React links left unconverted still get the reveal half (instant cover on arrival, then the
-squares clear), so converting the main navigation is enough to start. Don't touch links that
+overlay clears), so converting the main navigation is enough to start. Don't touch links that
 open new tabs, download, go off-site, or jump to a hash on the same page.
 
 ### 5. Per-section transitions (only what they chose in step 2)
@@ -153,8 +153,8 @@ Going back from a page replays the effect that brought you there, mirrored.
 
 Run the dev server and check in the browser:
 
-1. Click between two routes: squares fully cover before the content changes, then clear; the
-   new page animates in; no console errors.
+1. Click between two routes: the overlay fully covers before the content changes, then
+   clears; the new page animates in; no console errors.
 2. Browser back: mirrored animation, right page.
 3. A second click while covering ends on the second page.
 4. Reduced motion (stub `matchMedia('(prefers-reduced-motion: reduce)')`): a 200 ms fade.

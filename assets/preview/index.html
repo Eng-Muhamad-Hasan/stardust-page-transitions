@@ -242,7 +242,7 @@
       const results = [];
       const portrait = innerHeight > innerWidth;
       for (const [key, p] of Object.entries(PRESETS)) {
-        const g = portrait ? p.portraitGrid ?? { rows: p.grid.columns, columns: p.grid.rows } : p.grid;
+        const g = p.mount ? null : portrait ? p.portraitGrid ?? { rows: p.grid.columns, columns: p.grid.rows } : p.grid;
         for (const dir of ['forward', 'back']) {
           const seen = new Set();
           const mo = new MutationObserver(() => seen.add(overlay.dataset.ptState || 'idle'));
@@ -250,14 +250,33 @@
           const t0 = performance.now();
           const covered = await engine.cover({ dir, preset: key });
           const cells = overlay.children.length;
+          // Shape presets: measure the real geometry while covered.
+          const shape = overlay.querySelector('.pt-shape');
+          const layerEl = overlay.querySelector('.pt-layer');
+          const coveredBox = shape?.getBBox();
+          const layerRect = layerEl?.getBoundingClientRect();
+          const overlayRect = overlay.getBoundingClientRect(); // the screen minus any scrollbar
           render(dir === 'forward' ? nextPage() : prevPage());
           const revealed = await engine.reveal({ dir });
           await new Promise((r) => setTimeout(r, 30));
           mo.disconnect();
+          const clearedBox = shape?.getBBox();
           const leftover = main.getAttribute('style') || '';
           const problems = [];
           if (!covered || !revealed) problems.push('promise resolved false');
-          if (cells !== g.rows * g.columns) problems.push(`grid ${cells} cells, expected ${g.rows * g.columns}`);
+          if (g && cells !== g.rows * g.columns) problems.push(`grid ${cells} cells, expected ${g.rows * g.columns}`);
+          if (!g) {
+            if (!shape || !layerEl) problems.push('no .pt-layer / .pt-shape mounted');
+            else {
+              const full = coveredBox.x <= 0 && coveredBox.y <= 0 && coveredBox.x + coveredBox.width >= 100 && coveredBox.y + coveredBox.height >= 100;
+              if (!full) problems.push(`shape not covering the viewBox when covered: ${JSON.stringify(coveredBox)}`);
+              const o = overlayRect;
+              if (!(layerRect.left < o.left && layerRect.top < o.top && layerRect.right > o.right && layerRect.bottom > o.bottom)) {
+                problems.push('svg does not overscan the screen edges');
+              }
+              if (clearedBox.width * clearedBox.height > 0.01) problems.push(`shape still visible after reveal: ${JSON.stringify(clearedBox)}`);
+            }
+          }
           for (const s of ['covering', 'covered', 'revealing', 'idle']) if (!seen.has(s)) problems.push(`never ${s}`);
           if (engine.state !== 'idle') problems.push(`ended ${engine.state}`);
           if (leftover.trim()) problems.push(`page kept styles: ${leftover}`);

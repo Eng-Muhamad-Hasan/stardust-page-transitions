@@ -21,7 +21,7 @@ import { OVERSCALE } from './helpers.js';
 import { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset } from './presets/index.js';
 
 /** Version of the installed files (see CHANGELOG.md in the skill). */
-export const VERSION = '2.0.1';
+export const VERSION = '2.1.0';
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -62,6 +62,8 @@ export function createPixelTransition(el, options = {}) {
   let state = 'idle';
   let grid = null;
   let cells = [];
+  let layer = null; // what a `mount` preset built (e.g. { path }); null for grid presets
+  let built = null; // what the overlay holds now: 'rowsxcolumns' for a grid, or the mount preset
   let tl = null;
   let gen = 0;
   let settle = null;
@@ -76,14 +78,14 @@ export function createPixelTransition(el, options = {}) {
   el.style.setProperty('--pt-preset-color', preset.color);
   if (options.color) el.style.setProperty('--pixel-transition-color', options.color);
 
-  /* ---------- grid ---------- */
+  /* ---------- the overlay's content: a grid of cells, or a preset's own layer ---------- */
 
   // Switch the preset for the next transition (only called while idle).
   const use = (next) => {
     const p = next ? resolvePreset(next) : defaultPreset;
     if (p === preset) return;
     preset = p;
-    grid = null; // force a rebuild for the new grid size
+    built = null; // force a rebuild for the new preset
     el.style.setProperty('--pt-preset-color', preset.color);
   };
 
@@ -93,11 +95,26 @@ export function createPixelTransition(el, options = {}) {
     return preset.portraitGrid ?? { rows: preset.grid.columns, columns: preset.grid.rows };
   };
 
-  // (Re)build the cells only when the grid size changes (preset switch, rotation).
+  // (Re)build only when needed: preset switch, or a grid size change (rotation).
   const build = () => {
+    if (preset.mount) {
+      // The preset builds its own DOM (e.g. an SVG path) inside a 1×1 overlay.
+      if (built === preset) return;
+      built = preset;
+      grid = null;
+      cells = [];
+      el.style.setProperty('--pt-rows', '1');
+      el.style.setProperty('--pt-columns', '1');
+      el.replaceChildren();
+      layer = preset.mount({ el }) ?? null;
+      return;
+    }
     const next = pickGrid();
-    if (grid && grid.rows === next.rows && grid.columns === next.columns) return;
+    const key = `${next.rows}x${next.columns}`;
+    if (built === key) return;
+    built = key;
     grid = next;
+    layer = null;
     el.style.setProperty('--pt-rows', String(grid.rows));
     el.style.setProperty('--pt-columns', String(grid.columns));
     const frag = document.createDocumentFragment();
@@ -108,6 +125,17 @@ export function createPixelTransition(el, options = {}) {
       return cell;
     });
     el.replaceChildren(frag);
+  };
+
+  // Jump straight to "fully covered" (back/forward, reduced motion).
+  const fillNow = (ctx) => {
+    if (!preset.mount) {
+      gsap.set(cells, { scale: OVERSCALE, opacity: 1 });
+      return;
+    }
+    const anim = preset.cover({ ...ctx, cells, layer });
+    anim.progress(1); // render the cover's end state…
+    anim.kill(); // …and drop the animation (its end values stay)
   };
 
   /* ---------- state ---------- */
@@ -216,9 +244,13 @@ export function createPixelTransition(el, options = {}) {
     get cells() {
       return cells;
     },
+    /** What a `mount` preset built (null for grid presets). */
+    get layer() {
+      return layer;
+    },
 
     /**
-     * Squares fill the screen; the page element animates out.
+     * The overlay fills the screen; the page element animates out.
      * `preset` overrides the default for this one transition (its reveal uses it too).
      */
     cover({ dir = 'forward', page, preset: override } = {}) {
@@ -236,22 +268,22 @@ export function createPixelTransition(el, options = {}) {
       const timeline = gsap.timeline();
 
       if (prefersReducedMotion()) {
-        gsap.set(cells, { scale: OVERSCALE, opacity: 1 });
+        fillNow(ctx);
         timeline.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'none' });
         return run(timeline, 'covered');
       }
 
-      const coverAnim = preset.cover({ ...ctx, cells });
+      const coverAnim = preset.cover({ ...ctx, cells, layer });
       timeline.add(coverAnim, 0);
       if (pageEl && preset.pageOut) {
         styledPages.add(pageEl);
         timeline.add(preset.pageOut({ ...ctx, page: pageEl }), 0);
       }
-      // Resolve as soon as the squares cover the screen, even if the page tween runs longer.
+      // Resolve as soon as the screen is covered, even if the page tween runs longer.
       return run(timeline, 'covered', { at: coverAnim.totalDuration() });
     },
 
-    /** Squares clear the screen; the (new) page element animates in. */
+    /** The overlay clears the screen; the (new) page element animates in. */
     async reveal({ dir = 'forward', page } = {}) {
       if (state === 'idle') return true;
       if (state === 'covering' && pending) {
@@ -279,7 +311,7 @@ export function createPixelTransition(el, options = {}) {
         return run(timeline, 'idle', { onEnd });
       }
 
-      timeline.add(preset.reveal({ ...ctx, cells }), 0);
+      timeline.add(preset.reveal({ ...ctx, cells, layer }), 0);
       if (pageEl && preset.pageIn) timeline.add(preset.pageIn({ ...ctx, page: pageEl }), 0);
       return run(timeline, 'idle', { onEnd });
     },
@@ -291,7 +323,7 @@ export function createPixelTransition(el, options = {}) {
       build();
       setState('covered');
       show();
-      gsap.set(cells, { scale: OVERSCALE, opacity: 1 });
+      fillNow(context('forward'));
       return Promise.resolve(true);
     },
 
@@ -302,6 +334,8 @@ export function createPixelTransition(el, options = {}) {
       el.replaceChildren();
       cells = [];
       grid = null;
+      layer = null;
+      built = null;
       setState('idle');
       hide();
     },

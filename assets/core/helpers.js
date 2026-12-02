@@ -41,31 +41,60 @@ export const rowStagger = (grid, { each = 0.03, jitter = 5, reverse = false } = 
 /** Pick a value for the forward or the back (browser back/forward) direction. */
 export const byDir = (dir, forward, back) => (dir === 'back' ? back : forward);
 
+export const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * For shape presets' `mount`: put one full-screen SVG with one path into the overlay.
+ * The SVG stretches its 0–100 viewBox over the whole screen (preserveAspectRatio none), and
+ * gets the `pt-layer` / `pt-shape` classes (overscan + colour, see overlay.css).
+ * Animate the path's `d` with `attr: { d }`. Every `d` the preset uses must have the same
+ * commands and number count, or GSAP can't interpolate and the shape jumps (sync.mjs checks).
+ */
+export const mountPath = (el, d, { viewBox = '0 0 100 100' } = {}) => {
+  const doc = el.ownerDocument;
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'pt-layer');
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = doc.createElementNS(SVG_NS, 'path');
+  path.setAttribute('class', 'pt-shape');
+  path.setAttribute('d', d);
+  svg.appendChild(path);
+  el.appendChild(svg);
+  return { svg, path };
+};
+
 /**
  * Identity function that documents the preset shape (and gives editors autocompletion).
+ * A preset is either a GRID preset (`grid`; cover/reveal animate `cells`) or a SHAPE preset
+ * (`mount`; cover/reveal animate whatever `mount` returned, as `layer`).
  *
  * @template {string} N
  * @param {{
  *   name: N,                       // key used in props: lowercase, one word, = file name
  *   label: string,                 // display name: says what you SEE ("Diagonal Sweep")
- *   description: string,           // one sentence: what happens to the squares and the page
+ *   description: string,           // one sentence: what happens on screen and to the page
  *   mood: string,                  // feel, to help pick one for a site ("calm, editorial")
  *   aliases?: string[],            // other accepted names (e.g. 'demo3')
- *   demo?: number,                 // Codrops demo number, if based on one
+ *   demo?: number,                 // Codrops "Pixel Transition" demo number, if based on one
  *   credit?: string,               // attribution, if based on someone else's work
- *   color: string,                 // default cell colour
+ *   color: string,                 // default cell / shape colour
  *   theme?: { background: string, text: string, gradient: string }, // original demo look (docs)
- *   grid: { rows: number, columns: number },          // landscape grid
- *   portraitGrid?: { rows: number, columns: number }, // default: rows/columns swapped
+ *   grid?: { rows: number, columns: number },          // GRID: landscape grid
+ *   portraitGrid?: { rows: number, columns: number },  // GRID: default swaps rows/columns
+ *   mount?: (ctx: { el: HTMLElement }) => any,         // SHAPE: build DOM in the overlay, return the layer
+ *   layerLabel?: string,           // SHAPE: what the layer is, for the docs ("SVG path")
  *   details?: string[],            // timing notes for references/presets.md
- *   cover: (ctx: CellsContext) => any,   // squares fill the screen (end: full coverage)
- *   reveal: (ctx: CellsContext) => any,  // squares clear (end: invisible)
+ *   cover: (ctx: CoverContext) => any,   // fill the screen (end: full coverage)
+ *   reveal: (ctx: CoverContext) => any,  // clear the screen (end: nothing visible)
  *   pageOut?: (ctx: PageContext) => any, // leaving page moves while covering
  *   pageIn?: (ctx: PageContext) => any,  // arriving page settles while revealing (use fromTo)
  * }} preset
  *
- * @typedef {{ gsap: any, dir: 'forward' | 'back', grid: { rows: number, columns: number } }} BaseContext
- * @typedef {BaseContext & { cells: HTMLElement[] }} CellsContext
+ * @typedef {{ gsap: any, dir: 'forward' | 'back', grid: { rows: number, columns: number } | null }} BaseContext
+ * @typedef {BaseContext & { cells: HTMLElement[], layer: any }} CoverContext
  * @typedef {BaseContext & { page: HTMLElement }} PageContext
  */
 export const definePreset = (preset) => preset;

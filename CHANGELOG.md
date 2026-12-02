@@ -4,6 +4,35 @@ The version is `VERSION` in `assets/core/engine.js`; `scripts/install.mjs` repor
 installed and available versions. Minor: new presets or options, nothing breaks. Major:
 the engine API or the installed file layout changes.
 
+## 2.1.0
+
+New transition **Tide** (`tide`, also `curve`): a curved wave rises from the bottom, covers the
+screen and rolls off the top (mirrored on browser back). Ported from Codrops Sketch 021, "SVG
+Path Page Transition (Vertical)" (MIT), and reviewed against the official GSAP skills.
+
+- Same shapes, durations and eases as the sketch. Improvements over the original:
+  - **Interruptible:** clicking mid-transition reverses the reveal; the sketch dropped clicks
+    behind an `isAnimating` lock.
+  - **Reduced motion:** a 200 ms fade (the sketch had no reduced-motion handling).
+  - **Brand colour** for the shape, and an SVG that overscans the screen edges by 2px.
+  - **Page motion** added; the sketch only switched views.
+  - **Page swap** handled by the adapters, between cover and reveal, instead of an
+    `onComplete` inside a tween.
+- Engine: **shape presets**. A preset can define `mount({ el })` to build its own layer (one
+  SVG path via the new `mountPath()` helper) instead of a `grid`; cover/reveal receive it as
+  `layer`. Back/forward and reduced motion play the preset's own cover to its end. The engine
+  exposes `layer`. No adapter changes.
+- `overlay.css`: `.pt-layer` (full-screen SVG, 2px overscan) and `.pt-shape` (fill follows
+  `--pixel-transition-color`).
+- `sync.mjs`: shape-preset contract. Every `d` must share one structure, so GSAP can morph it
+  without jumping; the cover must end covering 100% of the screen and the reveal 0%, measured
+  on the flattened path. Docs now show a "Layer" column (grid size or "SVG path").
+- Gallery `?selftest`: shape presets are measured with the real `getBBox()` and must overscan
+  the screen.
+- `LICENSE`: added the codrops-sketches MIT notice.
+- Update an install: `install.mjs --project <app> --force`. It adds `core/presets/tide.js`
+  and updates engine.js, helpers.js, overlay.css and the generated files.
+
 ## Ready to publish (installed files unchanged, still 2.0.1)
 
 - `package.json` with `"type": "module"`: the scripts crashed on Node 18 and early Node 20,

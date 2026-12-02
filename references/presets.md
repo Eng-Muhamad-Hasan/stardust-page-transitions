@@ -4,14 +4,16 @@
 
 `forward` is normal navigation, `back` is browser back/forward (each preset can mirror
 itself). Page motion runs on the `target` element (default `main`) at the same time as the
-squares, in viewport units so long pages behave. On portrait screens the grid swaps rows and
-columns unless the preset sets `portraitGrid`.
+overlay, in viewport units so long pages behave. Grid presets fill the screen with squares
+(on portrait screens the grid swaps rows and columns unless the preset sets `portraitGrid`);
+shape presets morph one SVG path stretched over the screen.
 
 Every preset follows the same contract, checked by `node scripts/sync.mjs`: the cover ends with
-cells at scale ≥ 1.03 on both axes (so no seams show), the reveal ends with cells invisible,
-and `pageIn` ends with the page in its natural state.
+the screen fully covered (cells at scale ≥ 1.03 on both axes, or the shape covering 100% of
+it), the reveal ends with nothing visible, `pageIn` ends with the page in its natural state,
+and a shape preset's paths all share one structure so GSAP can morph between them.
 
-| Name | `preset` | Also accepts | Grid | Colour | Feels |
+| Name | `preset` | Also accepts | Layer | Colour | Feels |
 |---|---|---|---|---|---|
 | Pixel Rain | `rain` | `demo1`, `rows` | 8×14 | `#000` | calm, editorial |
 | Bloom | `bloom` | `demo2`, `burst` | 9×17 | `rgb(37, 116, 66)` | energetic, playful |
@@ -19,6 +21,7 @@ and `pageIn` ends with the page in its natural state.
 | Iris | `iris` | `demo4` | 9×17 | `#000` | cinematic |
 | Scanline Flash | `scanline` | `demo5`, `flash` | 20×4 | `rgb(20, 21, 19)` | bold, glitchy |
 | Shutter | `shutter` | `demo6`, `wipe` | 6×11 | `rgb(84, 87, 84)` | clean, corporate |
+| Tide | `tide` | `curve` | SVG path | `#000` | fluid, elegant |
 
 ## Pixel Rain · `rain`
 
@@ -87,6 +90,18 @@ Solid blocks slide shut left to right like shutters; the page glides aside.
 - Page out: `x +5vw` (back `-5vw`) + fade, 1.1 s `power3.inOut`. Page in: from `x -10vw` (back `+10vw`) + fade, 0.9 s `power4`.
 - Credit: Codrops "Pixel Transition" demo 6 (MIT), after an animation by Niccolò Miranda.
 
+## Tide · `tide`
+
+A curved wave rises from the bottom, covers the screen and rolls off the top.
+
+- Layer: SVG path, colour `#000`.
+- One SVG path, morphed through its `d` attribute (GSAP attribute plugin); every shape has the same commands and number count, so each morph interpolates smoothly.
+- Cover: from a flat line at the bottom to a crest (0.8 s `power4.in`), then flat across the top (0.2 s `power1`). Back: mirrored, from the top with a trough.
+- Reveal: the wave lifts off the top, its trailing edge curving (0.2 s `sine.in`), then clears (1 s `power4`). Back: mirrored, out through the bottom.
+- Page out: `y -6vh` (back `+6vh`) + fade, 1 s `power3.in`. Page in: from `y +8vh` (back `-8vh`) + fade, 1.2 s `power4` (added; the sketch only switches views).
+- Morphing `d` repaints the shape every frame (not compositor-only like transforms); it is one element, so the cost is small.
+- Credit: Codrops Sketch 021 "SVG Path Page Transition (Vertical)" (MIT).
+
 ## Original demo themes
 
 If the developer wants the full original look (usually the site's own palette is better):
@@ -99,3 +114,4 @@ If the developer wants the full original look (usually the site's own palette is
 | iris | `#4b7872` | `#000` | `#97d6c5 → #308c2c` | `#000` |
 | scanline | `#394235` | `#000` | `#c4b478 → #815615` | `rgb(20, 21, 19)` |
 | shutter | `#7f837f` | `#000` | `#000` | `rgb(84, 87, 84)` |
+| tide | `#f3efe6` | `#000` | `none (second view #cbb37e)` | `#000` |

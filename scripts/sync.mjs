@@ -14,7 +14,9 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { applyAnimation, createStubGsap, look, num } from './lib/simulate.mjs';
+import {
+  applyAnimation, collectPaths, createFakeOverlay, createStubGsap, look, mountedPaths, num, pathCoverage, pathSignature,
+} from './lib/simulate.mjs';
 import { CORE_DIR, DEFAULT_PRESET, PRESETS_DIR, RESERVED_NAMES, SKILL_DIR, loadPresets } from './lib/presets.mjs';
 
 const CHECK = process.argv.includes('--check');
@@ -46,8 +48,14 @@ for (const { file, preset: p } of entries) {
   if (typeof p.description === 'string' && (p.description.length > 120 || !p.description.endsWith('.'))) {
     err(id, '`description` is one sentence ending with "." (≤ 120 chars)');
   }
-  if (!isGrid(p.grid)) err(id, '`grid` must be { rows, columns }, positive integers, ≤ 400 cells');
-  if (p.portraitGrid !== undefined && !isGrid(p.portraitGrid)) err(id, '`portraitGrid` must be like `grid`');
+  if (p.mount !== undefined) {
+    // SHAPE preset: builds its own layer instead of a grid
+    if (typeof p.mount !== 'function') err(id, '`mount` must be a function ({ el }) => layer');
+    if (p.grid !== undefined || p.portraitGrid !== undefined) err(id, 'a preset has either `grid` (cells) or `mount` (its own layer), not both');
+  } else {
+    if (!isGrid(p.grid)) err(id, '`grid` must be { rows, columns }, positive integers, ≤ 400 cells (or define `mount`)');
+    if (p.portraitGrid !== undefined && !isGrid(p.portraitGrid)) err(id, '`portraitGrid` must be like `grid`');
+  }
   for (const fn of ['cover', 'reveal']) if (typeof p[fn] !== 'function') err(id, `\`${fn}\` is required (function)`);
   for (const fn of ['pageOut', 'pageIn']) if (p[fn] !== undefined && typeof p[fn] !== 'function') err(id, `\`${fn}\` must be a function`);
   if (!!p.pageOut !== !!p.pageIn) warn(id, 'define both pageOut and pageIn, or neither');
@@ -71,34 +79,59 @@ const NORMAL_FILTERS = [undefined, 'none', '', 'brightness(100%) saturate(100%)'
 
 if (!errors.length) {
   for (const { preset: p } of entries) {
+    const shape = typeof p.mount === 'function';
+    const pathsUsed = new Map(); // d → where it was seen (shape presets)
     for (const [orientation, [w, h]] of Object.entries(VIEWPORTS)) {
       globalThis.window = { innerWidth: w, innerHeight: h };
       const portrait = h > w;
-      const grid = portrait ? p.portraitGrid ?? { rows: p.grid.columns, columns: p.grid.rows } : p.grid;
+      const grid = shape ? null : portrait ? p.portraitGrid ?? { rows: p.grid.columns, columns: p.grid.rows } : p.grid;
       for (const dir of ['forward', 'back']) {
         const where = `${orientation}/${dir}`;
         const gsap = createStubGsap();
-        const cells = Array.from({ length: grid.rows * grid.columns }, (_, i) => ({ i }));
+        const cells = grid ? Array.from({ length: grid.rows * grid.columns }, (_, i) => ({ i })) : [];
         const page = { getBoundingClientRect: () => ({ left: 0, top: -400, width: w, height: h * 4 }) };
         const ctx = { gsap, dir, grid };
         try {
-          const cover = p.cover({ ...ctx, cells });
+          let layer = null;
+          if (shape) {
+            const overlay = createFakeOverlay();
+            layer = p.mount({ el: overlay });
+            for (const d of mountedPaths(overlay)) pathsUsed.set(d, `mount`);
+          }
+          const cover = p.cover({ ...ctx, cells, layer });
           if (typeof cover?.totalDuration !== 'function') {
             err(p.name, `cover must return a GSAP tween or timeline (${where})`);
             continue;
           }
-          const cellState = applyAnimation({}, cover);
-          const c = look(cellState);
-          if (c.scaleX < OVERSCALE_MIN || c.scaleY < OVERSCALE_MIN) {
-            err(p.name, `cover ends at scaleX ${c.scaleX}, scaleY ${c.scaleY} (${where}); both must be ≥ ${OVERSCALE_MIN} (use OVERSCALE) or seams show between cells`);
-          }
-          if (c.opacity < 1) err(p.name, `cover ends at opacity ${c.opacity} (${where}); must be 1`);
+          const coverState = applyAnimation({}, cover);
           const coverTime = cover.totalDuration();
           if (coverTime > COVER_BUDGET_S) warn(p.name, `cover takes ~${coverTime.toFixed(2)} s (${where}); keep it under ${COVER_BUDGET_S} s`);
+          const reveal = p.reveal({ ...ctx, cells, layer });
+          const revealState = applyAnimation(structuredClone(coverState), reveal);
 
-          const r = look(applyAnimation(cellState, p.reveal({ ...ctx, cells })));
-          if (!(r.scaleX === 0 || r.scaleY === 0 || r.opacity === 0)) {
-            err(p.name, `reveal must end with cells invisible (scale 0 on an axis, or opacity 0), got ${JSON.stringify(r)} (${where})`);
+          if (shape) {
+            // Same contract as the cells, measured on the shape: the cover ends covering the
+            // whole screen, the reveal ends covering none of it.
+            for (const d of [...collectPaths(cover), ...collectPaths(reveal)]) pathsUsed.set(d, where);
+            const covered = coverState.attr?.d;
+            const left = revealState.attr?.d;
+            if (!covered) err(p.name, `cover must animate the shape's \`attr: { d }\` (${where})`);
+            else if (pathCoverage(covered) < 1) {
+              err(p.name, `cover ends with the shape covering ${(pathCoverage(covered) * 100).toFixed(1)}% of the screen (${where}); must be 100%: "${covered}"`);
+            }
+            if (left && pathCoverage(left) > 0) {
+              err(p.name, `reveal ends with the shape still covering ${(pathCoverage(left) * 100).toFixed(1)}% of the screen (${where}); must be 0%: "${left}"`);
+            }
+          } else {
+            const c = look(coverState);
+            if (c.scaleX < OVERSCALE_MIN || c.scaleY < OVERSCALE_MIN) {
+              err(p.name, `cover ends at scaleX ${c.scaleX}, scaleY ${c.scaleY} (${where}); both must be ≥ ${OVERSCALE_MIN} (use OVERSCALE) or seams show between cells`);
+            }
+            if (c.opacity < 1) err(p.name, `cover ends at opacity ${c.opacity} (${where}); must be 1`);
+            const r = look(revealState);
+            if (!(r.scaleX === 0 || r.scaleY === 0 || r.opacity === 0)) {
+              err(p.name, `reveal must end with cells invisible (scale 0 on an axis, or opacity 0), got ${JSON.stringify(r)} (${where})`);
+            }
           }
 
           if (p.pageOut && p.pageIn) {
@@ -121,6 +154,17 @@ if (!errors.length) {
         }
       }
     }
+    // GSAP morphs `d` number by number: every shape must share one structure.
+    if (shape && pathsUsed.size) {
+      const signatures = new Map();
+      for (const [d, seen] of pathsUsed) {
+        const sig = pathSignature(d);
+        if (!signatures.has(sig)) signatures.set(sig, `"${d}" (${seen})`);
+      }
+      if (signatures.size > 1) {
+        err(p.name, `its shapes have different structures, so GSAP can't morph between them (the shape would jump): ${[...signatures.values()].join(' vs ')}. Use the same commands and number count in every \`d\`.`);
+      }
+    }
   }
   delete globalThis.window;
 }
@@ -133,6 +177,8 @@ const BANNER = 'GENERATED by scripts/sync.mjs from assets/core/presets/*.js. Do 
 const q = (s) => `'${s}'`;
 const aliasPairs = presets.flatMap((p) => (p.aliases ?? []).map((a) => [a, p.name]));
 const gridText = (g) => `${g.rows}×${g.columns}`;
+// What fills the screen: "8×14" for a grid preset, "SVG path" (layerLabel) for a shape preset.
+const layerText = (p) => (p.mount ? p.layerLabel ?? 'custom layer' : gridText(p.grid));
 
 function registryJs() {
   const ids = presets.map((p) => ({ p, id: p.name.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase()) }));
@@ -181,16 +227,18 @@ function presetsMd() {
 
 \`forward\` is normal navigation, \`back\` is browser back/forward (each preset can mirror
 itself). Page motion runs on the \`target\` element (default \`main\`) at the same time as the
-squares, in viewport units so long pages behave. On portrait screens the grid swaps rows and
-columns unless the preset sets \`portraitGrid\`.
+overlay, in viewport units so long pages behave. Grid presets fill the screen with squares
+(on portrait screens the grid swaps rows and columns unless the preset sets \`portraitGrid\`);
+shape presets morph one SVG path stretched over the screen.
 
 Every preset follows the same contract, checked by \`node scripts/sync.mjs\`: the cover ends with
-cells at scale ≥ 1.03 on both axes (so no seams show), the reveal ends with cells invisible,
-and \`pageIn\` ends with the page in its natural state.
+the screen fully covered (cells at scale ≥ 1.03 on both axes, or the shape covering 100% of
+it), the reveal ends with nothing visible, \`pageIn\` ends with the page in its natural state,
+and a shape preset's paths all share one structure so GSAP can morph between them.
 
-| Name | \`preset\` | Also accepts | Grid | Colour | Feels |
+| Name | \`preset\` | Also accepts | Layer | Colour | Feels |
 |---|---|---|---|---|---|
-${presets.map((p) => `| ${p.label} | \`${p.name}\` | ${(p.aliases ?? []).map((a) => `\`${a}\``).join(', ') || '—'} | ${gridText(p.grid)} | \`${p.color}\` | ${p.mood} |`).join('\n')}
+${presets.map((p) => `| ${p.label} | \`${p.name}\` | ${(p.aliases ?? []).map((a) => `\`${a}\``).join(', ') || '—'} | ${layerText(p)} | \`${p.color}\` | ${p.mood} |`).join('\n')}
 
 ${presets
   .map(
@@ -198,7 +246,7 @@ ${presets
 
 ${p.description}
 
-- Grid ${gridText(p.grid)}${p.portraitGrid ? ` (portrait ${gridText(p.portraitGrid)})` : ''}, colour \`${p.color}\`.
+- ${p.mount ? `Layer: ${layerText(p)}` : `Grid ${gridText(p.grid)}${p.portraitGrid ? ` (portrait ${gridText(p.portraitGrid)})` : ''}`}, colour \`${p.color}\`.
 ${(p.details ?? []).map((d) => `- ${d}`).join('\n')}${p.credit ? `\n- Credit: ${p.credit}.` : ''}
 `
   )
@@ -220,10 +268,10 @@ ${themed.map((p) => `| ${p.name} | \`${p.theme.background}\` | \`${p.theme.text}
 function skillMd(current) {
   const names = presets.map((p) => `${p.label} (${p.name})`).join(', ');
   const description =
-    `Stardust page transitions: add pixel-grid page transitions to an Astro, Next.js App Router or React Router project, from a library of named GSAP presets: ${names}. ` +
-    'A grid of squares covers the screen while the route changes, then clears to reveal the new page, with matching motion on the leaving and arriving page, a mirrored version on browser back, per-link presets and opt-out. ' +
+    `Stardust page transitions: add pixel-grid and SVG-shape page transitions to an Astro, Next.js App Router or React Router project, from a library of named GSAP presets: ${names}. ` +
+    'A grid of squares or a curved shape covers the screen while the route changes, then clears to reveal the new page, with matching motion on the leaving and arriving page, a mirrored version on browser back, per-link presets and opt-out. ' +
     'Includes a live preview gallery so the developer can watch every effect before choosing, and an install script. ' +
-    'Use when the user asks for Stardust or for page transitions, route transitions, transitions between pages, a pixel/mosaic/grid/block/shutter/iris transition, or names one of these presets or "demo 1-6", in an Astro or React project.';
+    'Use when the user asks for Stardust or for page transitions, route transitions, transitions between pages, a pixel/mosaic/grid/block/shutter/iris/wave/curve/liquid/SVG transition, or names one of these presets or "demo 1-6", in an Astro or React project.';
   const table = `| Name | \`preset\` | What you see | Feels |
 |---|---|---|---|
 ${presets.map((p) => `| ${p.label} | \`${p.name}\` | ${p.description.replace(/\.$/, '')} | ${p.mood} |`).join('\n')}

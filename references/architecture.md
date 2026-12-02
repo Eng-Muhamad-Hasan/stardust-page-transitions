@@ -43,11 +43,11 @@ package.json                     "type": "module" so the scripts run on Node 18+
 assets/
   core/                          copied into projects as <component folder>/core/
     engine.js                    state machine; exports VERSION
-    helpers.js                   OVERSCALE, vh/vw, viewportOrigin, gridStagger, rowStagger, byDir, definePreset
+    helpers.js                   OVERSCALE, vh/vw, viewportOrigin, gridStagger, rowStagger, byDir, mountPath, definePreset
     overlay.css                  the fixed overlay + cells
     preset-names.d.ts            GENERATED: PixelPreset type, used by every adapter
     presets/
-      <name>.js                  one transition per file (source of truth)
+      <name>.js                  one transition per file (source of truth); tide.js = shape preset example
       _template.js               starting point for new-preset.mjs (never installed)
       index.js                   GENERATED registry: PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset
   adapters/
@@ -81,9 +81,10 @@ node scripts/new-preset.mjs echo --label "Echo" --from iris  # or start from an 
 
 1. Edit `assets/core/presets/<name>.js`. Name it for what people **see** (Pixel Rain,
    Shutter), not how it's coded. One-sentence `description` ending with a full stop, a
-   `mood`, a cell `color`, a `grid` (≤ 400 cells; ~60–160 looks best), `details` bullets for
+   `mood`, a `color`, a `grid` (≤ 400 cells; ~60–160 looks best) or a `mount` (see Shape
+   presets), `details` bullets for
    the docs, `credit` if it's based on someone's work.
-2. Write the four builders. Each gets `{ gsap, dir, grid, cells }` or `{ gsap, dir, grid, page }`
+2. Write the four builders. Each gets `{ gsap, dir, grid, cells, layer }` or `{ gsap, dir, grid, page }`
    and returns a GSAP tween or timeline. Import what you need from `../helpers.js`.
 3. Watch it: `node scripts/preview.mjs`, open `/?preset=<name>`, click "Next page" and
    "← Back". Then `/?selftest` (desktop and a phone-sized window).
@@ -105,14 +106,39 @@ node scripts/new-preset.mjs echo --label "Echo" --from iris  # or start from an 
 `dir` is `'forward'` for normal navigation and `'back'` for browser back/forward; use
 `byDir(dir, forwardValue, backValue)` to mirror an effect.
 
-### Effects that aren't a grid of squares
+### Shape presets (an SVG instead of a grid)
 
-The engine always builds a `rows × columns` grid, which covers more than it seems: a
-`1 × 1` grid is a full-screen curtain (animate `clipPath` for a circle or a wipe), `1 × N`
-gives vertical blinds, `N × 1` horizontal slats. The cover contract still applies to the cell
-(use `clipPath` *and* keep the cell at `OVERSCALE`). An effect that needs different DOM
-(SVG, canvas, WebGL) would add a `mount(el, grid)` hook to the preset shape and one branch in
-the engine's `build()`; keep that change in the engine, so adapters stay untouched.
+A preset has either a `grid` (the engine builds cells) or a `mount` (the preset builds its own
+layer). Tide (`presets/tide.js`) is the reference shape preset:
+
+```js
+mount: ({ el }) => mountPath(el, SHAPES.rising.empty),   // one full-screen SVG <path>
+cover: ({ gsap, layer, dir }) => gsap.timeline()
+  .set(layer.path, { attr: { d: emptyShape } })
+  .to(layer.path, { attr: { d: curvedShape }, duration: 0.8, ease: 'power4.in' })
+  .to(layer.path, { attr: { d: fullShape }, duration: 0.2, ease: 'power1' }),
+```
+
+- `mount({ el })` runs once per preset (the engine rebuilds when the preset changes) and
+  returns the layer object; cover/reveal get it as `layer` (`cells` is empty, `grid` null).
+- `mountPath(el, d)` (helpers.js) adds the SVG with a 0–100 viewBox stretched over the screen,
+  the `pt-layer` class (overscans every edge by 2px, the shape's version of `OVERSCALE`) and
+  `pt-shape` on the path (fill follows `--pixel-transition-color`).
+- Back/forward and reduced motion need "already covered": the engine plays the preset's own
+  `cover` to its end instantly (`progress(1)`), so shape presets need nothing extra.
+- Shape contract (sync.mjs, on top of the page rules): every `d` the preset uses has the same
+  commands and number count (GSAP morphs `d` number by number; otherwise the shape jumps);
+  the cover ends covering 100% of the viewBox, the reveal 0% (measured by flattening the path
+  and sampling 1,600 points). The gallery's `?selftest` re-checks this with the real
+  `getBBox()` in a browser and confirms the SVG overscans the screen.
+- Paths must use absolute `M L H V Q C Z` commands (what the checks can measure). Edit shapes
+  at https://yqnn.github.io/svg-path-editor/.
+- Cost: morphing `d` repaints the shape each frame (not compositor-only like transforms); one
+  path is cheap, but don't stack many.
+
+Before reaching for `mount`, note a grid already covers more than it seems: a `1 × 1` grid is
+a full-screen curtain (animate `clipPath` for a circle or a wipe), `1 × N` vertical blinds,
+`N × 1` horizontal slats. Canvas or WebGL effects would use `mount` the same way as Tide.
 
 ## Adding a framework
 

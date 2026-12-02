@@ -34,8 +34,10 @@ jsDelivr, so it needs network access.
   when they change: minor for a new preset or option, major when the engine API or installed
   layout changes. Don't bump it for skill-only changes (SKILL.md, scripts, docs). Add every
   change to `CHANGELOG.md`.
-- **Keep each preset's `credit`.** The first six are based on the Codrops "Pixel Transition"
-  demos (MIT), after an animation by Niccolò Miranda.
+- **Keep each preset's `credit`.** The six grid presets are based on the Codrops "Pixel
+  Transition" demos (MIT), after an animation by Niccolò Miranda; Tide on Codrops Sketch 021
+  (codrops-sketches, MIT 2022). A preset ported from someone's MIT code also needs their
+  notice added to `LICENSE`, verbatim.
 - **Naming:** a preset is named for what you *see* (Pixel Rain, Shutter), not how it's coded.
   The key is what developers type in props: lowercase, one word, equal to the file name.
   `off`, `none`, `false` and `default` are reserved.
@@ -51,6 +53,14 @@ jsDelivr, so it needs network access.
   shutter. Each keeps aliases (`demo1`–`demo6` and the first names `rows`, `burst`,
   `diagonal`, `flash`, `wipe`) so old installs and "use demo 3" still work. Never drop an
   alias.
+- **Two kinds of preset: grid and shape.** A preset has a `grid` (the engine builds cells) or
+  a `mount` (it builds its own layer, e.g. one SVG path via `mountPath()`); cover/reveal get
+  `cells` or `layer`. The engine's only shape-specific code is `build()` and `fillNow()` (play
+  the preset's own cover to its end for back/forward and reduced motion), so adapters never
+  changed. Tide is the reference. A shape preset's paths must all share one structure (same
+  commands, same number count): GSAP morphs `d` number by number, and `sync.mjs` rejects a
+  mismatch. Its cover must end covering 100% of the viewBox and its reveal 0% (sync.mjs
+  samples the flattened path; the gallery self-test re-checks with `getBBox()`).
 - **Cover overlap: `OVERSCALE` (1.03) on both axes.** Edge-to-edge cells leave antialiased
   seams at fractional device-pixel ratios (125 % on Windows). Scanline Flash once scaled
   only `scaleY` and showed a white line down the middle. `sync.mjs` now rejects this.
@@ -100,7 +110,8 @@ jsDelivr, so it needs network access.
 ## Testing
 
 Tested with Astro 5.18.2, Next.js 16.5.0 (Turbopack, React Compiler, `cacheComponents`),
-React Router 8.5.3, React 19.3.1, GSAP 3.15.1 (projects) and 3.13.0 (gallery CDN).
+React Router 8.5.3, React 19.3.1, GSAP 3.15.1 (projects) and 3.13.0 (gallery CDN), in the
+desktop app's Chromium browser and Chrome 158.
 
 To test a change end to end, create a scratch app per framework, install with
 `scripts/install.mjs --project <app> --preset <name>`, add two or three routes and some links
@@ -112,7 +123,12 @@ inline styles left on any `<main>` (hidden ones too), console clean, production 
 Traps:
 
 - **Test in the foreground browser tab.** Background tabs pause `requestAnimationFrame`, so
-  GSAP stalls mid-transition and the results look like bugs.
+  GSAP stalls mid-transition and the results look like bugs. Editing a file the browser pane
+  shows can open it in a new tab and push the gallery to the background mid-test.
+- **`/?selftest` takes ~25 s** (7 presets × 2 directions). Poll `window.__selftest` across
+  more than one script call instead of one long wait.
+- **Compare overlay geometry against the overlay's own box, not `innerWidth`/`innerHeight`**:
+  those include the page's scrollbar, the fixed overlay doesn't.
 - **Browser automation may cut a script off when the URL changes**, even a client-side
   `pushState`. Start the steps with `setTimeout`, store results on `window`, read them in a
   second call.

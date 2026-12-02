@@ -1,11 +1,11 @@
 # Stardust page transitions
 
-A [Claude](https://claude.com/claude-code) skill that adds pixel-grid page transitions to
-**Astro**, **Next.js (App Router)** and **React Router** projects. A grid of squares covers
-the screen while the route changes, then clears to reveal the new page. The leaving and
-arriving pages move with the squares, and the browser back button plays a mirrored version.
+A [Claude](https://claude.com/claude-code) skill that adds page transitions to **Astro**,
+**Next.js (App Router)** and **React Router** projects. A grid of squares, or a curved SVG
+wave, covers the screen while the route changes, then clears to reveal the new page. The
+leaving and arriving pages move with it, and the browser back button plays a mirrored version.
 
-<!-- Add a short GIF of the six transitions here (record it from the preview gallery). -->
+<!-- Add a short GIF of the transitions here (record it from the preview gallery). -->
 
 ## The transitions
 
@@ -17,6 +17,7 @@ arriving pages move with the squares, and the browser back button plays a mirror
 | Iris | `iris` | Closes in from the edges like a camera iris, then opens from the centre | cinematic |
 | Scanline Flash | `scanline` | Thin horizontal bars stretch shut while the page over-exposes to white | bold, glitchy |
 | Shutter | `shutter` | Solid blocks slide shut left to right like shutters; the page glides aside | clean, corporate |
+| Tide | `tide` | A curved wave rises from the bottom, covers the screen and rolls off the top | fluid, elegant |
 
 Watch them all before choosing:
 
@@ -86,12 +87,13 @@ brought you to the page, mirrored.
 | React | 19.3 |
 | GSAP | 3.15 |
 
-Tested on Windows in Chromium. Not yet tested in Safari or Firefox, or with Astro 7, Next.js
-13–15 or React Router 6–7.
+Tested on Windows in Chromium (the app's browser and Chrome 158). Not yet tested in Safari or
+Firefox, or with Astro 7, Next.js 13–15 or React Router 6–7.
 
 ## Contributing
 
-Each transition is one file in `assets/core/presets/`. Start a new one with
+Each transition is one file in `assets/core/presets/`: a grid of cells, or its own SVG layer
+(see `tide.js`). Start a new one with
 `node scripts/new-preset.mjs <name>` and finish with `node scripts/sync.mjs`, which checks it
 and regenerates the docs and types. See [AGENTS.md](AGENTS.md) and
 [references/architecture.md](references/architecture.md). Changes are listed in
@@ -99,8 +101,9 @@ and regenerates the docs and types. See [AGENTS.md](AGENTS.md) and
 
 ## Credits and license
 
-The six transitions are based on the [Codrops "Pixel Transition" demos](https://tympanus.net/codrops/?p=71437)
+The six grid transitions are based on the [Codrops "Pixel Transition" demos](https://tympanus.net/codrops/?p=71437)
 (MIT), after an animation by [Niccolò Miranda](https://www.instagram.com/niccolomiranda/).
-Animation by [GSAP](https://gsap.com), installed separately under its own license.
+Tide is based on [Codrops Sketch 021, "SVG Path Page Transition (Vertical)"](https://tympanus.net/Sketches/021-svg-path-page-transition-vertical/)
+(MIT). Animation by [GSAP](https://gsap.com), installed separately under its own license.
 
 [MIT](LICENSE)

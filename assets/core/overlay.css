@@ -25,6 +25,21 @@
   background: var(--pixel-transition-color, var(--pt-preset-color, #000));
 }
 
+/* Shape presets (`mount`): one SVG filling the overlay, 2px past every edge so the shape's
+   antialiased edge never shows a hairline at the screen border (same job as OVERSCALE). */
+.pt-layer {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  display: block;
+  overflow: visible;
+}
+
+.pt-shape {
+  fill: var(--pixel-transition-color, var(--pt-preset-color, #000));
+}
+
 /* Promote the cells to their own layers only while they animate. */
 .pt-overlay[data-pt-state] .pt-cell {
   will-change: transform, opacity;
