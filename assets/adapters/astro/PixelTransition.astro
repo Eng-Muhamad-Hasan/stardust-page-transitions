@@ -1,0 +1,93 @@
+---
+/**
+ * Pixel page transition for Astro's <ClientRouter />.
+ *
+ * Render once inside <body> of the shared layout, after <ClientRouter /> is in <head>:
+ *   <PixelTransition preset="bloom" color="#0b0b0f" target="main" />
+ *
+ * On navigation the pixels cover the screen while the next page loads (the swap is held
+ * until both are done), then clear to reveal it. Browser back/forward plays the mirrored
+ * version. The overlay is persisted across navigations and the script is a bundled module,
+ * which Astro runs once per visit, so listeners are never registered twice.
+ *
+ * Per link (on the <a>, or on any ancestor such as a <nav>):
+ *   <a href="/work" data-pixel-transition="iris">   this navigation uses Iris
+ *   <a href="/cart" data-pixel-transition="off">    no pixel transition
+ * Going back from a page replays the preset that brought you there, mirrored.
+ */
+import './core/overlay.css';
+import type { PixelPreset } from './core/preset-names';
+
+interface Props {
+  /** Default transition (see core/preset-names.d.ts for the list). */
+  preset?: PixelPreset;
+  /** Cell colour. Defaults to the preset's colour, or --pixel-transition-color if set in CSS. */
+  color?: string;
+  /** Selector of the element that animates out/in with the pixels. Empty string = no page motion. */
+  target?: string;
+}
+
+const { preset = 'rain', color, target = 'main' } = Astro.props;
+---
+<div
+  id="pixel-transition"
+  class="pt-overlay"
+  transition:persist="pixel-transition"
+  data-preset={preset}
+  data-color={color}
+  data-target={target}
+  aria-hidden="true"
+></div>
+
+<script>
+  import type { TransitionBeforePreparationEvent } from 'astro:transitions/client';
+  import { createPixelTransition } from './core/engine.js';
+
+  type Engine = ReturnType<typeof createPixelTransition>;
+  let engine: Engine | null = null;
+  let dir: 'forward' | 'back' = 'forward';
+  // pathname → preset override that brought us there (so "back" can mirror the same effect)
+  const arrivedWith = new Map<string, string | undefined>();
+
+  const overlay = () => document.getElementById('pixel-transition');
+
+  const getEngine = () => {
+    const el = overlay();
+    if (!el) return null;
+    if (!engine || engine.el !== el) {
+      engine?.destroy();
+      engine = createPixelTransition(el, { preset: el.dataset.preset, color: el.dataset.color });
+    }
+    return engine;
+  };
+
+  document.addEventListener('astro:before-preparation', (ev) => {
+    const e = ev as TransitionBeforePreparationEvent;
+    const pt = getEngine();
+    if (!pt) return;
+    dir = e.direction === 'back' ? 'back' : 'forward';
+
+    let preset: string | undefined;
+    if (dir === 'back') {
+      preset = arrivedWith.get(e.from.pathname);
+    } else {
+      const source = e.sourceElement instanceof Element ? e.sourceElement : null;
+      preset = source?.closest<HTMLElement>('[data-pixel-transition]')?.dataset.pixelTransition || undefined;
+      arrivedWith.set(e.to.pathname, preset);
+    }
+    if (preset === 'off' || preset === 'none') return; // plain swap for this navigation
+
+    const covered = pt.cover({ dir, preset, page: overlay()?.dataset.target || null });
+    // Hold the swap until the pixels cover the screen and the next page has loaded.
+    const load = e.loader;
+    e.loader = async () => {
+      await Promise.all([covered, load()]);
+    };
+  });
+
+  document.addEventListener('astro:page-load', () => {
+    const pt = engine;
+    if (!pt || pt.state === 'idle') return;
+    pt.reveal({ dir, page: overlay()?.dataset.target || null });
+  });
+</script>

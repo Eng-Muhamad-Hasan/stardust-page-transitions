@@ -1,0 +1,37 @@
+/*
+ * Pixel transition overlay. Fixed over the whole viewport.
+ * Colour: set --pixel-transition-color anywhere up the tree (e.g. :root) or pass `color`.
+ *
+ * Idle: display none, so the cells cost no layout, paint or GPU layers between transitions.
+ * The engine sets data-pt-state (covering | covered | revealing) only while one runs.
+ */
+.pt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: none;
+  grid-template-columns: repeat(var(--pt-columns, 10), 1fr);
+  grid-template-rows: repeat(var(--pt-rows, 10), 1fr);
+  pointer-events: none;
+  visibility: hidden;
+  contain: layout paint style;
+}
+
+.pt-overlay[data-pt-state] {
+  display: grid;
+}
+
+.pt-cell {
+  background: var(--pixel-transition-color, var(--pt-preset-color, #000));
+}
+
+/* Promote the cells to their own layers only while they animate. */
+.pt-overlay[data-pt-state] .pt-cell {
+  will-change: transform, opacity;
+}
+
+/* Fully covered (e.g. while a slow page loads): paint a solid backdrop so no hairline
+   seams between the cells' GPU layers show through on fractional device-pixel ratios. */
+.pt-overlay[data-pt-state='covered'] {
+  background: var(--pixel-transition-color, var(--pt-preset-color, #000));
+}

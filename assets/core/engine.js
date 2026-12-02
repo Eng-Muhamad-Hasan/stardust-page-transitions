@@ -1,0 +1,311 @@
+/**
+ * Pixel page-transition engine: the state machine every framework adapter drives.
+ * It knows nothing about routers or presets' looks; presets know nothing about routers.
+ *
+ *   const pt = createPixelTransition(overlayEl, { preset: 'bloom', color: '#000', page: 'main' });
+ *   await pt.cover({ dir: 'forward' });   // squares fill the screen, the page animates out
+ *   // ...swap the route...
+ *   await pt.reveal({ dir: 'forward' });  // squares clear, the new page animates in
+ *
+ * Both return Promise<boolean>: true when the animation finished, false when it was
+ * superseded (a newer cover/reveal) or the engine was destroyed.
+ *
+ * States: idle → covering → covered → revealing → idle
+ * - cover() while covering reuses the running cover; cover() while revealing reverses the
+ *   reveal from where it is, so nothing flashes.
+ * - prefers-reduced-motion: a 200 ms overlay fade, no page motion.
+ * - The overlay blocks pointer events while visible (no double navigations).
+ */
+import { gsap } from 'gsap';
+import { OVERSCALE } from './helpers.js';
+import { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset } from './presets/index.js';
+
+/** Version of the installed files (see CHANGELOG.md in the skill). */
+export const VERSION = '2.0.1';
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const PAGE_PROPS = 'transform,transformOrigin,opacity,filter';
+
+const isRendered = (el) => (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0);
+
+function resolveTarget(target) {
+  if (typeof document === 'undefined' || !target) return null;
+  if (typeof target === 'string') {
+    // Routers may keep visited pages mounted but hidden (Next.js 16 / React <Activity>),
+    // so several elements can match: use the one actually on screen.
+    const all = document.querySelectorAll(target);
+    for (const el of all) if (isRendered(el)) return el;
+    return all[0] ?? null;
+  }
+  if (typeof Element !== 'undefined' && target instanceof Element) return target;
+  if (typeof target === 'object' && 'current' in target) return target.current ?? null;
+  return null;
+}
+
+/** Preset object for a name, alias or custom preset object (falls back to the default). */
+export function resolvePreset(preset) {
+  if (preset && typeof preset === 'object') return preset;
+  const found = getPreset(preset);
+  if (preset && !found) {
+    console.warn(`[pixel-transition] Unknown preset "${preset}", using "${DEFAULT_PRESET}".`);
+  }
+  return found ?? PRESETS[DEFAULT_PRESET];
+}
+
+export function createPixelTransition(el, options = {}) {
+  const defaultPreset = resolvePreset(options.preset);
+  let preset = defaultPreset; // preset of the transition in progress
+  const defaultPage = options.page ?? null;
+
+  let state = 'idle';
+  let grid = null;
+  let cells = [];
+  let tl = null;
+  let gen = 0;
+  let settle = null;
+  let pending = null;
+  // Page elements this engine has put inline styles on (pageOut / pageIn). Every one is
+  // cleaned before it's left behind: routers may keep old pages mounted but hidden
+  // (Next.js 16), and half-finished styles would show when the user comes back.
+  const styledPages = new Set();
+
+  el.classList.add('pt-overlay');
+  el.setAttribute('aria-hidden', 'true');
+  el.style.setProperty('--pt-preset-color', preset.color);
+  if (options.color) el.style.setProperty('--pixel-transition-color', options.color);
+
+  /* ---------- grid ---------- */
+
+  // Switch the preset for the next transition (only called while idle).
+  const use = (next) => {
+    const p = next ? resolvePreset(next) : defaultPreset;
+    if (p === preset) return;
+    preset = p;
+    grid = null; // force a rebuild for the new grid size
+    el.style.setProperty('--pt-preset-color', preset.color);
+  };
+
+  const pickGrid = () => {
+    const portrait = window.innerHeight > window.innerWidth;
+    if (!portrait) return preset.grid;
+    return preset.portraitGrid ?? { rows: preset.grid.columns, columns: preset.grid.rows };
+  };
+
+  // (Re)build the cells only when the grid size changes (preset switch, rotation).
+  const build = () => {
+    const next = pickGrid();
+    if (grid && grid.rows === next.rows && grid.columns === next.columns) return;
+    grid = next;
+    el.style.setProperty('--pt-rows', String(grid.rows));
+    el.style.setProperty('--pt-columns', String(grid.columns));
+    const frag = document.createDocumentFragment();
+    cells = Array.from({ length: grid.rows * grid.columns }, () => {
+      const cell = document.createElement('div');
+      cell.className = 'pt-cell';
+      frag.appendChild(cell);
+      return cell;
+    });
+    el.replaceChildren(frag);
+  };
+
+  /* ---------- state ---------- */
+
+  const setState = (s) => {
+    state = s;
+    if (s === 'idle') delete el.dataset.ptState;
+    else el.dataset.ptState = s;
+  };
+
+  const show = () => {
+    el.style.visibility = 'visible';
+    el.style.pointerEvents = 'auto';
+    gsap.set(el, { opacity: 1 });
+  };
+
+  const hide = () => {
+    el.style.visibility = '';
+    el.style.pointerEvents = '';
+    gsap.set(el, { clearProps: 'opacity' });
+  };
+
+  // Remove the inline styles the engine added to page elements (all, or all but `keep`).
+  // Only clearProps: never killTweensOf(page), which would also kill the developer's own
+  // tweens on that element. The engine's own page tweens live in `tl`, which stop() kills.
+  const cleanPages = (keep = null) => {
+    for (const page of styledPages) {
+      if (page === keep) continue;
+      gsap.set(page, { clearProps: PAGE_PROPS });
+      styledPages.delete(page);
+    }
+  };
+
+  // Kill whatever runs now; its promise resolves false.
+  const stop = () => {
+    gen++;
+    tl?.kill();
+    tl = null;
+    const s = settle;
+    settle = null;
+    pending = null;
+    s?.(false);
+  };
+
+  // Track a timeline; resolve when it completes (or at `at` seconds), then enter `endState`.
+  const run = (timeline, endState, { at, onEnd } = {}) => {
+    const my = ++gen;
+    tl = timeline;
+    pending = new Promise((resolve) => {
+      settle = resolve;
+      const done = () => {
+        if (my !== gen) return;
+        settle = null;
+        pending = null;
+        setState(endState);
+        onEnd?.();
+        if (endState === 'idle') {
+          tl = null;
+          hide();
+        }
+        resolve(true);
+      };
+      if (at == null) timeline.eventCallback('onComplete', done);
+      else timeline.call(done, null, at);
+    });
+    return pending;
+  };
+
+  // Covering while a reveal runs: play the reveal backwards from where it is.
+  const reverseReveal = () => {
+    const t = tl;
+    const prev = settle;
+    settle = null;
+    prev?.(false);
+    const my = ++gen;
+    setState('covering');
+    show();
+    pending = new Promise((resolve) => {
+      settle = resolve;
+      t.eventCallback('onReverseComplete', () => {
+        if (my !== gen) return;
+        settle = null;
+        pending = null;
+        setState('covered');
+        resolve(true);
+      });
+      t.timeScale(1.5).reverse();
+    });
+    return pending;
+  };
+
+  const context = (dir) => ({ gsap, dir: dir === 'back' ? 'back' : 'forward', grid });
+
+  /* ---------- public API ---------- */
+
+  return {
+    el,
+    /** Preset object of the current (or last) transition. */
+    get preset() {
+      return preset;
+    },
+    /** 'idle' | 'covering' | 'covered' | 'revealing' */
+    get state() {
+      return state;
+    },
+    get cells() {
+      return cells;
+    },
+
+    /**
+     * Squares fill the screen; the page element animates out.
+     * `preset` overrides the default for this one transition (its reveal uses it too).
+     */
+    cover({ dir = 'forward', page, preset: override } = {}) {
+      if (state === 'covered') return Promise.resolve(true);
+      if (state === 'covering' && pending) return pending;
+      if (state === 'revealing' && tl) return reverseReveal();
+
+      stop();
+      use(override);
+      build();
+      setState('covering');
+      show();
+      const ctx = context(dir);
+      const pageEl = resolveTarget(page ?? defaultPage);
+      const timeline = gsap.timeline();
+
+      if (prefersReducedMotion()) {
+        gsap.set(cells, { scale: OVERSCALE, opacity: 1 });
+        timeline.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'none' });
+        return run(timeline, 'covered');
+      }
+
+      const coverAnim = preset.cover({ ...ctx, cells });
+      timeline.add(coverAnim, 0);
+      if (pageEl && preset.pageOut) {
+        styledPages.add(pageEl);
+        timeline.add(preset.pageOut({ ...ctx, page: pageEl }), 0);
+      }
+      // Resolve as soon as the squares cover the screen, even if the page tween runs longer.
+      return run(timeline, 'covered', { at: coverAnim.totalDuration() });
+    },
+
+    /** Squares clear the screen; the (new) page element animates in. */
+    async reveal({ dir = 'forward', page } = {}) {
+      if (state === 'idle') return true;
+      if (state === 'covering' && pending) {
+        const ok = await pending;
+        if (!ok) return false;
+      }
+
+      stop(); // kills the cover timeline, including a pageOut still running…
+      setState('revealing');
+      const ctx = context(dir);
+      const pageEl = resolveTarget(page ?? defaultPage);
+      cleanPages(pageEl); // …so every page we're leaving behind is cleaned now
+      if (pageEl) {
+        // Reset transforms for pageIn (opacity stays, so a faded page doesn't flash before
+        // pageIn's start state renders).
+        gsap.set(pageEl, { clearProps: 'transform,filter' });
+        styledPages.add(pageEl);
+      }
+      const timeline = gsap.timeline();
+      const onEnd = () => cleanPages();
+
+      if (prefersReducedMotion()) {
+        if (pageEl) gsap.set(pageEl, { clearProps: 'opacity' });
+        timeline.to(el, { opacity: 0, duration: 0.2, ease: 'none' });
+        return run(timeline, 'idle', { onEnd });
+      }
+
+      timeline.add(preset.reveal({ ...ctx, cells }), 0);
+      if (pageEl && preset.pageIn) timeline.add(preset.pageIn({ ...ctx, page: pageEl }), 0);
+      return run(timeline, 'idle', { onEnd });
+    },
+
+    /** Cover immediately (browser back/forward, where the route has already changed). */
+    coverInstant({ preset: override } = {}) {
+      stop();
+      use(override);
+      build();
+      setState('covered');
+      show();
+      gsap.set(cells, { scale: OVERSCALE, opacity: 1 });
+      return Promise.resolve(true);
+    },
+
+    destroy() {
+      stop();
+      cleanPages(); // the leaving page and a page caught mid-reveal
+
+      el.replaceChildren();
+      cells = [];
+      grid = null;
+      setState('idle');
+      hide();
+    },
+  };
+}
+
+export { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset };

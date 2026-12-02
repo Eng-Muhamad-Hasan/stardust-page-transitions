@@ -1,0 +1,131 @@
+# AGENTS.md: working on stardust-page-transitions
+
+This folder is a Claude skill that installs pixel-grid page transitions into Astro, Next.js
+(App Router) and React Router projects. You are here to **change the skill**, not to use it.
+How Claude uses it in a project is `SKILL.md`; how the code is built is
+`references/architecture.md` (read it first). This file holds what the code doesn't tell
+you: the commands, the rules, and the decisions and bugs behind them.
+
+## Commands
+
+```bash
+node scripts/sync.mjs                    # after ANY preset change: validate + regenerate
+node scripts/sync.mjs --check            # same, but fail instead of writing (CI / before publishing)
+node scripts/new-preset.mjs <name> --label "Display Name" [--from <preset>]
+node scripts/preview.mjs [--port 4400]   # gallery; open /?preset=<name> and /?selftest
+node scripts/install.mjs --project <app> --dry-run   # what an install would do, writes nothing
+```
+
+No dependencies to install: everything is plain Node (ESM). The gallery loads GSAP from
+jsDelivr, so it needs network access.
+
+## Rules
+
+- **A preset's facts live only in its file** (`assets/core/presets/<name>.js`). Never edit
+  files marked GENERATED: `assets/core/presets/index.js`, `assets/core/preset-names.d.ts`,
+  `references/presets.md`, and the `description:` line and preset table in `SKILL.md`.
+  Edit the preset or the template in `scripts/sync.mjs`, then run it.
+- **Presets never import GSAP.** They get `gsap` in their context and import only
+  `../helpers.js`. That is what lets `sync.mjs` load and check them in plain Node.
+- **Every change ends with** `sync.mjs --check` passing and `/?selftest` passing at desktop
+  and phone width. Engine or adapter changes also need a real app per framework touched
+  (see Testing).
+- **Version:** `VERSION` in `assets/core/engine.js` describes the *installed* files. Bump it
+  when they change: minor for a new preset or option, major when the engine API or installed
+  layout changes. Don't bump it for skill-only changes (SKILL.md, scripts, docs). Add every
+  change to `CHANGELOG.md`.
+- **Keep each preset's `credit`.** The first six are based on the Codrops "Pixel Transition"
+  demos (MIT), after an animation by Niccolò Miranda.
+- **Naming:** a preset is named for what you *see* (Pixel Rain, Shutter), not how it's coded.
+  The key is what developers type in props: lowercase, one word, equal to the file name.
+  `off`, `none`, `false` and `default` are reserved.
+
+## Decisions (and why)
+
+- **Skill name vs code names.** The skill is "Stardust" (`stardust-page-transitions`), but
+  the names inside installed projects stay "pixel": `PixelTransition`,
+  `PixelTransitionProvider`, `TransitionLink`, `data-pixel-transition`,
+  `--pixel-transition-color`, folder `pixel-transition/`. Renaming them would break every
+  existing install. Decided by the owner; don't rename them.
+- **Presets were renamed from the demo numbers** to rain, bloom, sweep, iris, scanline,
+  shutter. Each keeps aliases (`demo1`–`demo6` and the first names `rows`, `burst`,
+  `diagonal`, `flash`, `wipe`) so old installs and "use demo 3" still work. Never drop an
+  alias.
+- **Cover overlap: `OVERSCALE` (1.03) on both axes.** Edge-to-edge cells leave antialiased
+  seams at fractional device-pixel ratios (125 % on Windows). Scanline Flash once scaled
+  only `scaleY` and showed a white line down the middle. `sync.mjs` now rejects this.
+- **Solid backdrop when covered** (`.pt-overlay[data-pt-state='covered']` in `overlay.css`):
+  cells are separate GPU layers, so even overlapping ones show faint seams while a slow page
+  holds the cover.
+- **Page motion is measured from the viewport** (`vh`, `vw`, `viewportOrigin`), never
+  `yPercent` or the element's own centre: the target (`main`) can be far taller than the
+  screen.
+- **`cover()` resolves when the cells finish**, not when `pageOut` does, so navigation isn't
+  delayed by a long page tween.
+- **The demos' original look** (`theme` on each preset) is documentation only; projects use
+  their own palette. The install script suggests a brand colour from CSS custom properties.
+- **Supported:** Astro (`<ClientRouter />`), Next.js App Router, React Router v6–v8. Not
+  supported, and the install script says so: Next.js Pages Router, Remix v2, plain React
+  without a router (views switched with state), Vue/Svelte/Angular. A "view swap" adapter for
+  routerless React is the known gap.
+- **Developer flow** (SKILL.md): detect, don't ask; show the list *with* the live gallery;
+  one dialog for default preset + optional per-section presets + colour; a preset the
+  developer already named is matched loosely and confirmed in one line.
+
+## Bugs already fixed (don't reintroduce)
+
+- **React Router 8 renders back/forward before `popstate` fires** (it uses the Navigation
+  API). The React adapter therefore covers in a **layout effect on pathname change**
+  (`coverInstant()` before paint, then reveal). It doesn't rely on event order; traversals
+  are only used to pick `dir: 'back'`.
+- **Next.js 16 keeps visited pages mounted but hidden** (React `<Activity>`), so several
+  `<main>` elements exist. The engine (1) picks the *visible* match for a selector target
+  and (2) clears the styles of the element `pageOut` animated when the reveal starts.
+  Without that, a hidden page kept half-finished styles (opacity 0.03, shifted) and showed
+  them when you came back.
+- **`stop()` kills the cover timeline, including a still-running `pageOut`.** So the engine
+  tracks every page element it styles (`styledPages` in `engine.js`) and `cleanPages()`
+  clears them: when a reveal starts (all but the new page), when it ends, and in
+  `destroy()`. This also covers a reveal played backwards (a click mid-reveal) and an
+  engine destroyed mid-reveal; both used to leave half-finished styles.
+- **Never `gsap.killTweensOf(page)`.** It kills *every* tween on the element, including the
+  developer's own animations on `<main>` (measured: theirs froze at the reveal). The engine's
+  page tweens all live in its timeline, which `stop()` kills; pages only need `clearProps`.
+- **The overlay is `display: none` when idle** and `will-change` applies only while
+  `data-pt-state` is set (`overlay.css`). Up to 400 cells used to stay promoted to GPU layers
+  between transitions.
+- **Astro's default cross-fade fights the pixels:** wiring requires
+  `transition:animate="none"` on `<html>`.
+
+## Testing
+
+Tested with Astro 5.18.2, Next.js 16.5.0 (Turbopack, React Compiler, `cacheComponents`),
+React Router 8.5.3, React 19.3.1, GSAP 3.15.1 (projects) and 3.13.0 (gallery CDN).
+
+To test a change end to end, create a scratch app per framework, install with
+`scripts/install.mjs --project <app> --preset <name>`, add two or three routes and some links
+(including `data-pixel-transition="iris"` / `transition="iris"` and `="off"` / `{false}`),
+then check:
+forward, back (mirrored, same preset), a slow route (cover holds), opt-out both ways, no
+inline styles left on any `<main>` (hidden ones too), console clean, production build passes.
+
+Traps:
+
+- **Test in the foreground browser tab.** Background tabs pause `requestAnimationFrame`, so
+  GSAP stalls mid-transition and the results look like bugs.
+- **Browser automation may cut a script off when the URL changes**, even a client-side
+  `pushState`. Start the steps with `setTimeout`, store results on `window`, read them in a
+  second call.
+- **Astro 7 would not start on the original Windows machine** (its native `satteri` binding
+  failed to load), so Astro was tested on 5.18. The transition events are the same in 7.
+- **Next 16 `cacheComponents`** rejects an artificially slow page (`await setTimeout`) at
+  build time; that's the test page, not the adapter. Use `export const instant = false` or
+  remove the delay before `next build`.
+- **Running two `npm install`s into one folder at once corrupts it**; install sequentially.
+- **Strict-mode React** mounts effects twice in dev; the engine is created and destroyed
+  once more than you'd expect. That's fine, don't "fix" it.
+
+## Map
+
+`references/architecture.md` has the full file map, the layer diagram, the preset contract,
+and how to add a preset or a framework adapter. `CHANGELOG.md` has the history.

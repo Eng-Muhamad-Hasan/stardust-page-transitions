@@ -1,0 +1,154 @@
+# Architecture and maintenance
+
+For whoever extends this skill: adding a transition, adding a framework, or changing the
+engine. (Using the skill in a project is in `SKILL.md`. Commands, rules, past decisions and
+fixed bugs are in `AGENTS.md`.)
+
+## Layers
+
+```
+ preset files          engine                 adapters                 the developer's app
+ (what it looks like)  (when things happen)   (where it plugs in)
+ ───────────────────   ───────────────────    ───────────────────      ───────────────────
+ core/presets/*.js ──► core/engine.js    ◄──  adapters/astro           <PixelTransition />
+   pure data + tween     state machine,         ClientRouter events
+   builders, no GSAP     grid, reduced          adapters/react/          <PixelTransitionProvider>
+   import                motion, page target      PixelTransitionRoot      <TransitionLink>
+ core/helpers.js         cleanup                  next/, react-router/
+   shared math
+```
+
+Each layer knows only the one to its right:
+
+- **Presets** describe a look: metadata, a grid, and four tween builders. They receive `gsap`,
+  the cells or the page, the grid and the direction in a context object. They never touch
+  routers, state, or the DOM outside what they're given.
+- **The engine** (`createPixelTransition`) owns timing and state: `idle → covering → covered
+  → revealing → idle`, cancelling, reversing a reveal, reduced motion, building the grid,
+  clearing the page's inline styles afterwards. It knows nothing about routers.
+- **Adapters** translate a framework's navigation lifecycle into `cover()` / `reveal()`:
+  Astro's `astro:before-preparation` / `astro:page-load`; React's link click → cover →
+  `navigate()` → pathname commit → reveal. They know nothing about how a preset looks.
+
+## File map
+
+```
+SKILL.md                         how Claude uses the skill (table + description generated)
+CHANGELOG.md                     what changed per VERSION
+AGENTS.md                        for agents/maintainers: commands, rules, decisions, fixed bugs, testing traps
+CLAUDE.md                        `@AGENTS.md` (Claude Code loads it when this folder is opened)
+README.md                        GitHub front page: what it is, install, use, support, credits
+LICENSE                          MIT, plus the Codrops MIT notice the presets are based on
+package.json                     "type": "module" so the scripts run on Node 18+; not installed into projects
+assets/
+  core/                          copied into projects as <component folder>/core/
+    engine.js                    state machine; exports VERSION
+    helpers.js                   OVERSCALE, vh/vw, viewportOrigin, gridStagger, rowStagger, byDir, definePreset
+    overlay.css                  the fixed overlay + cells
+    preset-names.d.ts            GENERATED: PixelPreset type, used by every adapter
+    presets/
+      <name>.js                  one transition per file (source of truth)
+      _template.js               starting point for new-preset.mjs (never installed)
+      index.js                   GENERATED registry: PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset
+  adapters/
+    astro/PixelTransition.astro
+    react/PixelTransitionRoot.jsx          router-agnostic React core
+    react/next/PixelTransition.{jsx,d.ts}
+    react/react-router/PixelTransition.{jsx,d.ts}
+  preview/index.html             gallery + ?selftest (uses the real engine)
+scripts/
+  sync.mjs                       validate presets, regenerate derived files (--check for CI)
+  new-preset.mjs                 scaffold a preset
+  install.mjs                    copy into a project (reads names from the registry)
+  preview.mjs                    serve the gallery
+  lib/presets.mjs                paths, DEFAULT_PRESET, loading presets
+  lib/simulate.mjs               stub GSAP used by the contract checks
+references/
+  presets.md                     GENERATED per-preset reference
+  astro.md, nextjs.md, react-router.md, customizing.md, architecture.md (this file)
+```
+
+Rule: **a preset's facts live only in its file.** Everything that lists presets (registry,
+types, docs, SKILL.md, the gallery, the install script) is generated from or reads the
+preset files. Never edit a GENERATED file by hand; `sync.mjs --check` fails if one drifts.
+
+## Adding a transition
+
+```bash
+node scripts/new-preset.mjs ripple --label "Ripple"          # from the template
+node scripts/new-preset.mjs echo --label "Echo" --from iris  # or start from an existing one
+```
+
+1. Edit `assets/core/presets/<name>.js`. Name it for what people **see** (Pixel Rain,
+   Shutter), not how it's coded. One-sentence `description` ending with a full stop, a
+   `mood`, a cell `color`, a `grid` (≤ 400 cells; ~60–160 looks best), `details` bullets for
+   the docs, `credit` if it's based on someone's work.
+2. Write the four builders. Each gets `{ gsap, dir, grid, cells }` or `{ gsap, dir, grid, page }`
+   and returns a GSAP tween or timeline. Import what you need from `../helpers.js`.
+3. Watch it: `node scripts/preview.mjs`, open `/?preset=<name>`, click "Next page" and
+   "← Back". Then `/?selftest` (desktop and a phone-sized window).
+4. `node scripts/sync.mjs` until it passes; it regenerates the registry, types and docs.
+5. Add a line to `CHANGELOG.md`; bump `VERSION` in `engine.js` (minor for a new preset).
+
+### The preset contract (checked by sync.mjs)
+
+| Rule | Why |
+|---|---|
+| `cover` ends with every cell at **scale ≥ 1.03 on both axes** (`OVERSCALE`) and opacity 1 | Edge-to-edge cells leave antialiased seams at fractional device-pixel ratios. Scanline Flash once animated only `scaleY` and showed a white line down the middle. |
+| `reveal` ends with every cell invisible (scale 0 on an axis, or opacity 0) | The overlay is hidden afterwards; visible cells would pop off. |
+| `pageIn` ends at the page's natural state (no transform, opacity 1, normal filter), and uses `fromTo` | `pageIn` may run on an element that kept `pageOut`'s styles (Next.js persists `<main>`). |
+| Page motion uses `vh()`/`vw()` and `viewportOrigin(page)`, never `yPercent` or the default origin | The page element is often far taller than the screen. |
+| `reveal` sets its own `transformOrigin` if it differs from `cover`'s | The cells keep whatever origin the cover left. |
+| Cover takes ≲ 1.2 s (warning) | The route can't change until the screen is covered. |
+| Name: lowercase, = file name, not `off`/`none`/`false`/`default`; aliases unique | Names are typed in props and attributes. |
+
+`dir` is `'forward'` for normal navigation and `'back'` for browser back/forward; use
+`byDir(dir, forwardValue, backValue)` to mirror an effect.
+
+### Effects that aren't a grid of squares
+
+The engine always builds a `rows × columns` grid, which covers more than it seems: a
+`1 × 1` grid is a full-screen curtain (animate `clipPath` for a circle or a wipe), `1 × N`
+gives vertical blinds, `N × 1` horizontal slats. The cover contract still applies to the cell
+(use `clipPath` *and* keep the cell at `OVERSCALE`). An effect that needs different DOM
+(SVG, canvas, WebGL) would add a `mount(el, grid)` hook to the preset shape and one branch in
+the engine's `build()`; keep that change in the engine, so adapters stay untouched.
+
+## Adding a framework
+
+Write `assets/adapters/<framework>/…` that maps its navigation lifecycle to the engine:
+
+1. Before the route changes: `await engine.cover({ dir, preset, page })`, and hold the route
+   change until it resolves (Astro: wrap `event.loader`; React: navigate after the await).
+2. After the new page is in the DOM, before it paints: `engine.reveal({ dir, page })`.
+3. Route changes you didn't start (back/forward): `engine.coverInstant({ preset })` before the
+   new page paints, then reveal with `dir: 'back'`.
+4. Keep one engine per overlay element; `destroy()` on unmount.
+5. Reuse the per-link conventions: `data-pixel-transition="<preset>|off"` (HTML) or a
+   `transition` prop (components), and remember the preset per destination so back mirrors it.
+
+Then add detection and wiring hints to `scripts/install.mjs`, a `references/<framework>.md`,
+and a row in SKILL.md's workflow.
+
+## Changing the engine
+
+The engine's public API (`cover`, `reveal`, `coverInstant`, `destroy`, `state`, `preset`) is
+what adapters depend on; keep it backward compatible, or bump the major `VERSION` and update
+every adapter in the same change. Invariants worth keeping:
+
+- `cover()` resolves when the **cells** finish, not when `pageOut` does.
+- A second `cover()` while covering returns the same promise; while revealing, it reverses.
+- Every animation ends by clearing the inline styles it added to the page.
+- The overlay paints a solid backdrop in `data-pt-state="covered"` (CSS), so seams never show
+  while a slow page loads.
+
+## Checks before publishing a change
+
+```bash
+node scripts/sync.mjs --check          # presets valid, generated files current
+node scripts/preview.mjs               # then open /?selftest at desktop and phone width
+```
+
+Then try one real app per framework you touched (the dry run of `install.mjs` on a fresh
+`npm create astro`, `create-next-app` or Vite + React Router project), click through,
+press back, and run its production build.
