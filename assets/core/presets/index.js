@@ -5,7 +5,7 @@ import sweep from './sweep.js';
 import iris from './iris.js';
 import scanline from './scanline.js';
 import shutter from './shutter.js';
-import tide from './tide.js';
+import curvy from './curvy.js';
 
 /** Every preset, keyed by name, in display order. */
 export const PRESETS = {
@@ -15,7 +15,7 @@ export const PRESETS = {
   iris,
   scanline,
   shutter,
-  tide,
+  curvy,
 };
 
 /** Preset used when none is given. */
@@ -34,7 +34,8 @@ export const PRESET_ALIASES = {
   flash: 'scanline',
   demo6: 'shutter',
   wipe: 'shutter',
-  curve: 'tide',
+  curve: 'curvy',
+  tide: 'curvy',
 };
 
 /** Preset object for a name or alias (undefined when unknown). */

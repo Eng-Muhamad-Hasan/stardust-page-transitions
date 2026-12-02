@@ -19,7 +19,7 @@ const { PRESETS, PRESET_ALIASES, getPreset } = await loadRegistry();
 const PRESET_NAMES = Object.keys(PRESETS);
 
 /** Files from earlier versions of this skill, no longer used (safe to delete). */
-const LEGACY_FILES = ['core/pixel-overlay.js', 'core/presets.js', 'core/pixel-overlay.css'];
+const LEGACY_FILES = ['core/pixel-overlay.js', 'core/presets.js', 'core/pixel-overlay.css', 'core/presets/tide.js'];
 
 const versionOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8').match(/VERSION = '([^']+)'/)?.[1] ?? null : null);
 

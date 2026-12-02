@@ -27,11 +27,11 @@ const revealFrom = (dir) => byDir(dir, SHAPES.falling, SHAPES.rising);
 const curve = (dir, shapes) => byDir(dir, shapes.crest, shapes.trough);
 
 export default definePreset({
-  name: 'tide',
-  label: 'Tide',
+  name: 'curvy',
+  label: 'Curvy',
   description: 'A curved wave rises from the bottom, covers the screen and rolls off the top.',
   mood: 'fluid, elegant',
-  aliases: ['curve'],
+  aliases: ['curve', 'tide'],
   credit: 'Codrops Sketch 021 "SVG Path Page Transition (Vertical)" (MIT)',
   color: '#000',
   theme: { background: '#f3efe6', text: '#000', gradient: 'none (second view #cbb37e)' },

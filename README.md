@@ -17,7 +17,7 @@ leaving and arriving pages move with it, and the browser back button plays a mir
 | Iris | `iris` | Closes in from the edges like a camera iris, then opens from the centre | cinematic |
 | Scanline Flash | `scanline` | Thin horizontal bars stretch shut while the page over-exposes to white | bold, glitchy |
 | Shutter | `shutter` | Solid blocks slide shut left to right like shutters; the page glides aside | clean, corporate |
-| Tide | `tide` | A curved wave rises from the bottom, covers the screen and rolls off the top | fluid, elegant |
+| Curvy | `curvy` | A curved wave rises from the bottom, covers the screen and rolls off the top | fluid, elegant |
 
 Watch them all before choosing:
 
@@ -93,7 +93,7 @@ Firefox, or with Astro 7, Next.js 13–15 or React Router 6–7.
 ## Contributing
 
 Each transition is one file in `assets/core/presets/`: a grid of cells, or its own SVG layer
-(see `tide.js`). Start a new one with
+(see `curvy.js`). Start a new one with
 `node scripts/new-preset.mjs <name>` and finish with `node scripts/sync.mjs`, which checks it
 and regenerates the docs and types. See [AGENTS.md](AGENTS.md) and
 [references/architecture.md](references/architecture.md). Changes are listed in
@@ -103,7 +103,7 @@ and regenerates the docs and types. See [AGENTS.md](AGENTS.md) and
 
 The six grid transitions are based on the [Codrops "Pixel Transition" demos](https://tympanus.net/codrops/?p=71437)
 (MIT), after an animation by [Niccolò Miranda](https://www.instagram.com/niccolomiranda/).
-Tide is based on [Codrops Sketch 021, "SVG Path Page Transition (Vertical)"](https://tympanus.net/Sketches/021-svg-path-page-transition-vertical/)
+Curvy is based on [Codrops Sketch 021, "SVG Path Page Transition (Vertical)"](https://tympanus.net/Sketches/021-svg-path-page-transition-vertical/)
 (MIT). Animation by [GSAP](https://gsap.com), installed separately under its own license.
 
 [MIT](LICENSE)

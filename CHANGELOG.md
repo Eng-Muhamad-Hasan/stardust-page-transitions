@@ -4,6 +4,13 @@ The version is `VERSION` in `assets/core/engine.js`; `scripts/install.mjs` repor
 installed and available versions. Minor: new presets or options, nothing breaks. Major:
 the engine API or the installed file layout changes.
 
+## 2.1.1
+
+- Renamed the curved SVG wave transition from **Tide** to **Curvy** (`preset="curvy"`). `tide`
+  and `curve` keep working as aliases, so 2.1.0 installs and links don't break.
+- The preset file is now `core/presets/curvy.js`. When updating a 2.1.0 install with
+  `--force`, the install script lists the old `core/presets/tide.js` as safe to delete.
+
 ## 2.1.0
 
 New transition **Tide** (`tide`, also `curve`): a curved wave rises from the bottom, covers the

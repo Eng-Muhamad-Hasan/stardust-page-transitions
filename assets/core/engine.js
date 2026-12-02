@@ -21,7 +21,7 @@ import { OVERSCALE } from './helpers.js';
 import { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset } from './presets/index.js';
 
 /** Version of the installed files (see CHANGELOG.md in the skill). */
-export const VERSION = '2.1.0';
+export const VERSION = '2.1.1';
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

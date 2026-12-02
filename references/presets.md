@@ -21,7 +21,7 @@ and a shape preset's paths all share one structure so GSAP can morph between the
 | Iris | `iris` | `demo4` | 9×17 | `#000` | cinematic |
 | Scanline Flash | `scanline` | `demo5`, `flash` | 20×4 | `rgb(20, 21, 19)` | bold, glitchy |
 | Shutter | `shutter` | `demo6`, `wipe` | 6×11 | `rgb(84, 87, 84)` | clean, corporate |
-| Tide | `tide` | `curve` | SVG path | `#000` | fluid, elegant |
+| Curvy | `curvy` | `curve`, `tide` | SVG path | `#000` | fluid, elegant |
 
 ## Pixel Rain · `rain`
 
@@ -90,7 +90,7 @@ Solid blocks slide shut left to right like shutters; the page glides aside.
 - Page out: `x +5vw` (back `-5vw`) + fade, 1.1 s `power3.inOut`. Page in: from `x -10vw` (back `+10vw`) + fade, 0.9 s `power4`.
 - Credit: Codrops "Pixel Transition" demo 6 (MIT), after an animation by Niccolò Miranda.
 
-## Tide · `tide`
+## Curvy · `curvy`
 
 A curved wave rises from the bottom, covers the screen and rolls off the top.
 
@@ -114,4 +114,4 @@ If the developer wants the full original look (usually the site's own palette is
 | iris | `#4b7872` | `#000` | `#97d6c5 → #308c2c` | `#000` |
 | scanline | `#394235` | `#000` | `#c4b478 → #815615` | `rgb(20, 21, 19)` |
 | shutter | `#7f837f` | `#000` | `#000` | `rgb(84, 87, 84)` |
-| tide | `#f3efe6` | `#000` | `none (second view #cbb37e)` | `#000` |
+| curvy | `#f3efe6` | `#000` | `none (second view #cbb37e)` | `#000` |

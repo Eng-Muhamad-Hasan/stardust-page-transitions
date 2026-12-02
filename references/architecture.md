@@ -47,7 +47,7 @@ assets/
     overlay.css                  the fixed overlay + cells
     preset-names.d.ts            GENERATED: PixelPreset type, used by every adapter
     presets/
-      <name>.js                  one transition per file (source of truth); tide.js = shape preset example
+      <name>.js                  one transition per file (source of truth); curvy.js = shape preset example
       _template.js               starting point for new-preset.mjs (never installed)
       index.js                   GENERATED registry: PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset
   adapters/
@@ -109,7 +109,7 @@ node scripts/new-preset.mjs echo --label "Echo" --from iris  # or start from an 
 ### Shape presets (an SVG instead of a grid)
 
 A preset has either a `grid` (the engine builds cells) or a `mount` (the preset builds its own
-layer). Tide (`presets/tide.js`) is the reference shape preset:
+layer). Curvy (`presets/curvy.js`) is the reference shape preset:
 
 ```js
 mount: ({ el }) => mountPath(el, SHAPES.rising.empty),   // one full-screen SVG <path>
@@ -138,7 +138,7 @@ cover: ({ gsap, layer, dir }) => gsap.timeline()
 
 Before reaching for `mount`, note a grid already covers more than it seems: a `1 × 1` grid is
 a full-screen curtain (animate `clipPath` for a circle or a wipe), `1 × N` vertical blinds,
-`N × 1` horizontal slats. Canvas or WebGL effects would use `mount` the same way as Tide.
+`N × 1` horizontal slats. Canvas or WebGL effects would use `mount` the same way as Curvy.
 
 ## Adding a framework
 

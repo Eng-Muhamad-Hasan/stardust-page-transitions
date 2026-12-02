@@ -35,7 +35,7 @@ jsDelivr, so it needs network access.
   layout changes. Don't bump it for skill-only changes (SKILL.md, scripts, docs). Add every
   change to `CHANGELOG.md`.
 - **Keep each preset's `credit`.** The six grid presets are based on the Codrops "Pixel
-  Transition" demos (MIT), after an animation by Niccolò Miranda; Tide on Codrops Sketch 021
+  Transition" demos (MIT), after an animation by Niccolò Miranda; Curvy on Codrops Sketch 021
   (codrops-sketches, MIT 2022). A preset ported from someone's MIT code also needs their
   notice added to `LICENSE`, verbatim.
 - **Naming:** a preset is named for what you *see* (Pixel Rain, Shutter), not how it's coded.
@@ -57,7 +57,7 @@ jsDelivr, so it needs network access.
   a `mount` (it builds its own layer, e.g. one SVG path via `mountPath()`); cover/reveal get
   `cells` or `layer`. The engine's only shape-specific code is `build()` and `fillNow()` (play
   the preset's own cover to its end for back/forward and reduced motion), so adapters never
-  changed. Tide is the reference. A shape preset's paths must all share one structure (same
+  changed. Curvy is the reference. A shape preset's paths must all share one structure (same
   commands, same number count): GSAP morphs `d` number by number, and `sync.mjs` rejects a
   mismatch. Its cover must end covering 100% of the viewBox and its reveal 0% (sync.mjs
   samples the flattened path; the gallery self-test re-checks with `getBBox()`).
