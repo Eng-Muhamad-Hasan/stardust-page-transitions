@@ -9,6 +9,10 @@ The `color` prop sets the variable inline on the overlay, so it wins.
 Per-route colours: set `--pixel-transition-color` from the page (e.g. on `<html>` with a
 `data-theme`) and don't pass `color`. The value read at cover time is the *leaving* page's.
 
+Inner: the colour fills the margins around the sinking page; the page itself is dimmed by a
+black scrim (to 60%), whatever the colour. Tint it with `--pixel-transition-scrim` (e.g. a
+deep brand ink) on any ancestor.
+
 ## Page target
 
 `target` is a selector (or, in React, a ref / element). It should exist on every page. Use an

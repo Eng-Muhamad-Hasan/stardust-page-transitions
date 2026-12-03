@@ -4,6 +4,16 @@ The version is `VERSION` in `assets/core/engine.js`; `scripts/install.mjs` repor
 installed and available versions. Minor: new presets or options, nothing breaks. Major:
 the engine API or the installed file layout changes.
 
+## 2.2.1
+
+- **Inner keeps its dark dim with any colour.** The demo darkens the previous screen by
+  fading it to `opacity 0.4` over its black `body`. Inner faded over the transition colour
+  instead, so a light brand `color` washed the dim out. The old page now stays opaque and a
+  black scrim fades to `0.6` over it: the same picture with the default colour, and dark
+  whatever `color` is. The transition colour still fills the margins, darkened by the scrim.
+  Tint the scrim with `--pixel-transition-scrim`.
+- Update an install: `install.mjs --project <app> --force` (inner.js, overlay.css, engine.js).
+
 ## 2.2.0
 
 New transition **Inner** (`inner`): the old page sinks back into the dark (`y -30vh`,

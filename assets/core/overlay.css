@@ -55,8 +55,19 @@
   overflow: hidden;
 }
 
+/* Darkens the sinking page. Black by default (as in the demo); override with
+   --pixel-transition-scrim for a tinted dim. */
+.pt-inner-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--pixel-transition-scrim, #000);
+  opacity: 0;
+  pointer-events: none;
+}
+
 .pt-overlay[data-pt-state] .pt-inner,
-.pt-overlay[data-pt-state] .pt-inner-page {
+.pt-overlay[data-pt-state] .pt-inner-page,
+.pt-overlay[data-pt-state] .pt-inner-scrim {
   will-change: transform, opacity, clip-path;
 }
 

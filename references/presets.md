@@ -109,8 +109,8 @@ The page sinks back into the dark while the new page rises over it from the bott
 
 - Layer: page snapshot, colour `#000`.
 - Cover is instant: the engine copies the visible page into the overlay (`snapshot: true`), so the route can change at once.
-- Reveal: the old page sinks back (`y -30vh`, `scale 0.8`, `opacity 0.4`) into the backdrop colour while the new page is uncovered from the bottom (`clip-path: inset()`), together, 0.7 s on the demo's custom ease. Browser back plays the same animation (one animation, as in the demo).
-- The backdrop behind the sinking page is the transition colour (`#000` in the demo).
+- Reveal: the old page sinks back (`y -30vh`, `scale 0.8`) and darkens (a black scrim to `opacity 0.6`) while the new page is uncovered from the bottom (`clip-path: inset()`), together, 0.7 s on the demo's custom ease. Browser back plays the same animation (one animation, as in the demo).
+- The darkening is its own black scrim, so it looks the same whatever `color` is: the demo fades the page to `opacity 0.4` over a black body, which is the same picture as black at 0.6 over the page. The transition colour fills the margins around the shrinking page (`#000` in the demo).
 - Browser back/forward in React captures the page just before the router renders (Navigation API / capture-phase popstate); if nothing could be captured, a page-coloured sheet sinks back instead.
 - The copy is static: videos show their current frame, iframes an empty box, web components only their light-DOM content.
 - Credit: Codrops tutorial "Building Asynchronous Page Transitions in Vanilla JavaScript" (MIT per its README).

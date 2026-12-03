@@ -1,6 +1,6 @@
 {
   "name": "stardust-page-transitions",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Claude skill: pixel-grid and SVG-wave page transitions for Astro, Next.js and React Router, built on GSAP.",
   "private": true,
   "type": "module",

@@ -22,7 +22,7 @@ import { captureScreen, pageBackground, placeSnapshot } from './snapshot.js';
 import { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset } from './presets/index.js';
 
 /** Version of the installed files (see CHANGELOG.md in the skill). */
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.1';
 
 // A capture taken just before an instant cover (prepareInstant) is used if it's this fresh.
 const SHOT_MAX_AGE_MS = 1500;

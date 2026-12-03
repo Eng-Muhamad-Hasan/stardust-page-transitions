@@ -85,6 +85,11 @@ jsDelivr, so it needs network access.
   page-coloured sheet stands in.
 - **Inner plays one animation both ways** (the owner's choice, as in the demo): its reveal
   ignores `dir`.
+- **Inner's dim is a black scrim, not page opacity.** The demo fades the old page to 0.4
+  over a black `body`; fading over the transition colour lost the dark look when a project
+  set a light `color`. A scrim at 0.6 over the opaque page is the same picture by default
+  and stays dark with any colour (owner asked for the demo's "dark opacity"). Tint:
+  `--pixel-transition-scrim`.
 - **Cover overlap: `OVERSCALE` (1.03) on both axes.** Edge-to-edge cells leave antialiased
   seams at fractional device-pixel ratios (125 % on Windows). Scanline Flash once scaled
   only `scaleY` and showed a white line down the middle. `sync.mjs` now rejects this.
