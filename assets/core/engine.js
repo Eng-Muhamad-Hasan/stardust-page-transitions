@@ -22,7 +22,7 @@ import { captureScreen, pageBackground, placeSnapshot } from './snapshot.js';
 import { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset } from './presets/index.js';
 
 /** Version of the installed files (see CHANGELOG.md in the skill). */
-export const VERSION = '2.2.1';
+export const VERSION = '2.2.2';
 
 // A capture taken just before an instant cover (prepareInstant) is used if it's this fresh.
 const SHOT_MAX_AGE_MS = 1500;
@@ -31,6 +31,9 @@ const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const PAGE_PROPS = 'transform,transformOrigin,opacity,filter';
+
+// Pages given will-change by paintBeforeReveal (cleared with the page's other styles).
+const promotedPages = new WeakSet();
 
 const isRendered = (el) => (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0);
 
@@ -46,6 +49,68 @@ function resolveTarget(target) {
   if (typeof Element !== 'undefined' && target instanceof Element) return target;
   if (typeof target === 'object' && 'current' in target) return target.current ?? null;
   return null;
+}
+
+// Longest the reveal waits for the new page's images to load, and then to be painted
+// (see paintBeforeReveal).
+const PAINT_MAX_MS = 1000;
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** <img>s of `root` that are at least partly on screen (and not broken). */
+function onScreenImages(root) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const found = [];
+  for (const img of root.querySelectorAll('img')) {
+    if (img.complete && !img.naturalWidth) continue; // broken: nothing to wait for
+    const r = img.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+    found.push(img);
+  }
+  return found;
+}
+
+/**
+ * Before a reveal: let the browser load, decode and paint the new page's on-screen images
+ * while the screen is still covered, so the reveal doesn't stall on them.
+ *
+ * Chrome doesn't raster what an opaque layer hides, so under a covering overlay the new page
+ * isn't painted at all; it would be painted, and its images decoded, tile by tile as the
+ * reveal uncovers it, and every one of those frames waits for that work (measured with large
+ * photos: Inner's 0.7 s reveal got 5–9 frames, up to 650 ms each). For a few frames the
+ * overlay is 0.99 opaque (no visible difference) so the page underneath gets painted.
+ * Pages without images on screen skip all of this. Each step is capped at PAINT_MAX_MS.
+ */
+async function paintBeforeReveal(overlay, pageEl) {
+  const root = pageEl ?? overlay.ownerDocument.body;
+  // The page is still covered: drop what pageOut left (e.g. opacity 0, which isn't painted).
+  if (pageEl) gsap.set(pageEl, { clearProps: PAGE_PROPS });
+  const images = onScreenImages(root);
+  if (!images.length) return;
+  // pageIn moves the page with a transform, which gives it its own GPU layer when the reveal
+  // starts: painted again from scratch, images and all. Give it that layer now, so what's
+  // painted here is what the reveal moves (unless the developer set will-change themselves).
+  if (pageEl && !pageEl.style.willChange) {
+    pageEl.style.willChange = 'transform, opacity';
+    promotedPages.add(pageEl);
+  }
+  gsap.set(overlay, { opacity: 0.99 });
+  try {
+    // Loaded and decoded (a slow network shouldn't hold the cover forever)…
+    await Promise.race([Promise.all(images.map((img) => img.decode().catch(() => {}))), delay(PAINT_MAX_MS)]);
+    // …then painted. A frame doesn't start until the previous one's raster is done, and the
+    // main thread can run a frame ahead of it, so three frames (measured: two weren't enough).
+    await Promise.race([
+      (async () => {
+        for (let i = 0; i < 3; i++) await nextFrame();
+      })(),
+      delay(PAINT_MAX_MS),
+    ]);
+  } finally {
+    gsap.set(overlay, { opacity: 1 });
+  }
 }
 
 /** Preset object for a name, alias or custom preset object (falls back to the default). */
@@ -72,6 +137,7 @@ export function createPixelTransition(el, options = {}) {
   let gen = 0;
   let settle = null;
   let pending = null;
+  let paintTicket = 0; // bumped by cover()/coverInstant()/destroy(): a waiting reveal gives up
   // Page elements this engine has put inline styles on (pageOut / pageIn). Every one is
   // cleaned before it's left behind: routers may keep old pages mounted but hidden
   // (Next.js 16), and half-finished styles would show when the user comes back.
@@ -187,6 +253,7 @@ export function createPixelTransition(el, options = {}) {
     for (const page of styledPages) {
       if (page === keep) continue;
       gsap.set(page, { clearProps: PAGE_PROPS });
+      if (promotedPages.delete(page)) page.style.willChange = '';
       styledPages.delete(page);
     }
   };
@@ -276,6 +343,7 @@ export function createPixelTransition(el, options = {}) {
      * `preset` overrides the default for this one transition (its reveal uses it too).
      */
     cover({ dir = 'forward', page, preset: override } = {}) {
+      paintTicket++; // a reveal still waiting for images gives up
       if (state === 'covered') return Promise.resolve(true);
       if (state === 'covering' && pending) return pending;
       if (state === 'revealing' && tl) return reverseReveal();
@@ -314,6 +382,16 @@ export function createPixelTransition(el, options = {}) {
         const ok = await pending;
         if (!ok) return false;
       }
+      if (state === 'covered') {
+        // Get the new page's images painted while it's still covered. A newer cover(),
+        // reveal() or destroy() meanwhile wins (a newer navigation reveals again).
+        const ticket = ++paintTicket;
+        tl?.kill(); // a pageOut still running would restyle the page while it's painted
+        const target = resolveTarget(page ?? defaultPage);
+        if (target) styledPages.add(target); // cleaned even if this reveal is superseded
+        await paintBeforeReveal(el, target);
+        if (ticket !== paintTicket || state !== 'covered') return false;
+      }
 
       stop(); // kills the cover timeline, including a pageOut still running…
       setState('revealing');
@@ -321,8 +399,8 @@ export function createPixelTransition(el, options = {}) {
       const pageEl = resolveTarget(page ?? defaultPage);
       cleanPages(pageEl); // …so every page we're leaving behind is cleaned now
       if (pageEl) {
-        // Reset transforms for pageIn (opacity stays, so a faded page doesn't flash before
-        // pageIn's start state renders).
+        // Reset transforms for pageIn. Opacity stays (pageIn's start state replaces it in this
+        // same frame); paintBeforeReveal has already cleared it on a covered page.
         gsap.set(pageEl, { clearProps: 'transform,filter' });
         styledPages.add(pageEl);
       }
@@ -349,6 +427,7 @@ export function createPixelTransition(el, options = {}) {
      * backdrop colour instead of the old page.
      */
     coverInstant({ preset: override } = {}) {
+      paintTicket++;
       stop();
       use(override);
       build();
@@ -378,6 +457,7 @@ export function createPixelTransition(el, options = {}) {
     },
 
     destroy() {
+      paintTicket++;
       stop();
       cleanPages(); // the leaving page and a page caught mid-reveal
       layer?.clear?.();

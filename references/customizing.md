@@ -48,7 +48,9 @@ to the provider's `preset` prop (memoise it; a new object recreates the engine).
 const pt = createPixelTransition(overlayEl, { preset, color, page });
 pt.cover({ dir, page, preset })  // Promise<boolean>; `preset` overrides for this transition;
                                  // reuses a running cover; reverses a running reveal
-pt.reveal({ dir, page })         // Promise<boolean>; same preset as the cover; waits for it
+pt.reveal({ dir, page })         // Promise<boolean>; same preset as the cover; waits for it,
+                                 // then for the new page's on-screen images (max ~1 s each:
+                                 // load, then paint)
 pt.coverInstant({ preset })      // covered immediately (used for back/forward)
 pt.state                         // 'idle' | 'covering' | 'covered' | 'revealing'
 pt.preset                        // preset object of the current/last transition

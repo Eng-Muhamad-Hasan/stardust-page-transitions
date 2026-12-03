@@ -25,7 +25,8 @@ Each layer knows only the one to its right:
   routers, state, or the DOM outside what they're given.
 - **The engine** (`createPixelTransition`) owns timing and state: `idle → covering → covered
   → revealing → idle`, cancelling, reversing a reveal, reduced motion, building the grid,
-  clearing the page's inline styles afterwards. It knows nothing about routers.
+  clearing the page's inline styles afterwards, getting the new page's images painted before
+  a reveal. It knows nothing about routers.
 - **Adapters** translate a framework's navigation lifecycle into `cover()` / `reveal()`:
   Astro's `astro:before-preparation` / `astro:page-load`; React's link click → cover →
   `navigate()` → pathname commit → reveal. They know nothing about how a preset looks.
@@ -194,6 +195,10 @@ every adapter in the same change. Invariants worth keeping:
 - Every animation ends by clearing the inline styles it added to the page.
 - The overlay paints a solid backdrop in `data-pt-state="covered"` (CSS), so seams never show
   while a slow page loads.
+- `reveal()` from `covered` first runs `paintBeforeReveal`: the new page's on-screen images
+  are loaded, decoded and painted under a 0.99-opaque overlay (Chrome doesn't raster what an
+  opaque layer hides), with the page on its own layer (`will-change`). Each step is capped at
+  `PAINT_MAX_MS`; pages without images on screen skip it. A `cover()` meanwhile cancels it.
 
 ## Checks before publishing a change
 

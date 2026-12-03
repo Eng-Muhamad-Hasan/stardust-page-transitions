@@ -4,6 +4,25 @@ The version is `VERSION` in `assets/core/engine.js`; `scripts/install.mjs` repor
 installed and available versions. Minor: new presets or options, nothing breaks. Major:
 the engine API or the installed file layout changes.
 
+## 2.2.2
+
+- **Smooth reveals on image-heavy pages.** The reveal used to start the moment the new page
+  was in the DOM. Chrome doesn't paint what an opaque layer hides, so the new page was painted,
+  and its images loaded and decoded, piece by piece as the reveal uncovered it. Every one of
+  those frames waited for that work: with large photos, Inner's 0.7 s reveal got 5–9 frames,
+  some 350–650 ms long, so the new page seemed to re-render under the transition. All
+  presets were affected; Inner most, because its cover is instant and it shows the new page
+  from its first frame.
+  - The reveal now waits, while the screen is still covered, until the new page's on-screen
+    images are loaded and decoded. It then waits until they're painted, under an overlay that
+    is 0.99 opaque for those frames (no visible difference). The page gets its own GPU layer
+    (`will-change`) for the reveal, so the page motion doesn't repaint it.
+  - Measured on the same pages: 42–43 frames at 16.7 ms for Inner (Astro, React Router,
+    Next.js); Curvy from 9 frames to 73.
+  - Each wait is capped at 1 s (load, then paint). Pages without images on screen don't wait
+    at all. A click during the wait cancels it cleanly.
+- Update an install: `install.mjs --project <app> --force` (engine.js).
+
 ## 2.2.1
 
 - **Inner keeps its dark dim with any colour.** The demo darkens the previous screen by

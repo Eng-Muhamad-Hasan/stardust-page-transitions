@@ -135,6 +135,14 @@ jsDelivr, so it needs network access.
   between transitions.
 - **Astro's default cross-fade fights the pixels:** wiring requires
   `transition:animate="none"` on `<html>`.
+- **Reveals stalled on image-heavy pages** ("the page re-renders during Inner"). Chrome
+  doesn't raster what an opaque layer hides, so the new page was painted, and its images
+  decoded, only as the reveal uncovered it, and each frame waited (5–9 frames, up to 650 ms
+  each). `paintBeforeReveal` (engine.js) waits, while covered, for the on-screen images to
+  load and decode. Then the overlay goes 0.99 opaque for three frames so the page underneath
+  gets painted. Two frames weren't enough: the main thread runs a frame ahead of raster. The
+  page also gets `will-change` for the reveal, because a page promoted by `pageIn`'s
+  transform was painted again from scratch. `img.decode()` alone doesn't help (measured).
 
 ## Testing
 
@@ -159,6 +167,10 @@ Traps:
 - **The tab running a test must be the front tab in the pane**, not just a visible pane:
   starting another app's dev server opens its tab in front and pauses the gallery's
   animations (the self-test then never finishes). `tabs_select` the gallery tab first.
+- **Smoothness with images:** use large photos (several megapixels) with a cache-busting
+  query per visit (cached, decoded images hide the problem). Log `requestAnimationFrame`
+  deltas while `data-pt-state="revealing"`. A smooth reveal is ~42 frames of ~17 ms for Inner.
+  In `next dev`, the framework's own long tasks add noise; repeat a run before concluding.
 - **Snapshot fidelity check:** a route with a slow loader holds the cover, so a screenshot
   before the click and one during the hold must look identical.
 - **Compare overlay geometry against the overlay's own box, not `innerWidth`/`innerHeight`**:
