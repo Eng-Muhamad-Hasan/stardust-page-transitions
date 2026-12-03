@@ -187,6 +187,20 @@ export function pathCoverage(d, size = 100) {
   return inside / (N * N);
 }
 
+/**
+ * Share of the screen a `clip-path: inset(top right bottom left)` leaves visible (percentages,
+ * 1–4 values like CSS). Returns null for anything else (circle(), polygon(), px values…).
+ */
+export function clipCoverage(clip) {
+  const m = /^\s*inset\(([^)]*)\)\s*$/.exec(String(clip ?? ''));
+  if (!m) return null;
+  const parts = m[1].trim().split(/\s+/);
+  if (!parts.every((p) => /^-?\d*\.?\d+%$/.test(p) || p === '0')) return null;
+  const v = parts.map((p) => parseFloat(p));
+  const [t, r = t, b = t, l = r] = v;
+  return Math.max(0, 1 - (t + b) / 100) * Math.max(0, 1 - (l + r) / 100);
+}
+
 /** Minimal stand-ins for the DOM a `mount` needs (createElementNS, setAttribute, appendChild). */
 export function createFakeOverlay() {
   const node = (tag) => ({
@@ -197,6 +211,7 @@ export function createFakeOverlay() {
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
     appendChild(c) { this.children.push(c); return c; },
+    replaceChildren(...c) { this.children = c; },
   });
   const el = node('div');
   el.ownerDocument = { createElementNS: (_ns, tag) => node(tag), createElement: (tag) => node(tag) };

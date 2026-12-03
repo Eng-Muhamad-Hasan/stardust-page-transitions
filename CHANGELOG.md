@@ -4,6 +4,38 @@ The version is `VERSION` in `assets/core/engine.js`; `scripts/install.mjs` repor
 installed and available versions. Minor: new presets or options, nothing breaks. Major:
 the engine API or the installed file layout changes.
 
+## 2.2.0
+
+New transition **Inner** (`inner`): the old page sinks back into the dark (`y -30vh`,
+`scale 0.8`, `opacity 0.4`) while the new page is uncovered from the bottom with a
+`clip-path` wipe, together, 0.7 s. Browser back plays the same animation (one animation, as
+in the demo). Ported from the Codrops tutorial "Building Asynchronous Page Transitions in
+Vanilla JavaScript" (MIT per its demo's README) and reviewed against the official GSAP skills.
+
+- **Snapshot presets.** Inner needs the old and the new page on screen together, which
+  routers don't allow, so `snapshot: true` presets get a live copy of the screen
+  (`core/snapshot.js`).
+  - **When:** it is taken the moment the transition starts, so the cover is instant and the
+    route changes at once.
+  - **Isolation:** it lives in a shadow root with its own copy of the page's CSS, which
+    survives Astro removing the old page's styles. Its ids and radio groups can't clash.
+    Astro islands and web components don't re-run.
+  - **Fidelity:** it keeps the scroll position, sticky/fixed elements, form values, canvas
+    pixels and video frames, and freezes CSS animations at their end state.
+- **Engine:** `prepareInstant()` captures before an instant cover (back/forward, plain links).
+  A `layer.clear()` hook drops the copy after the reveal, and the engine exposes `layer`.
+- **React adapter:** captures the old page in capture-phase `navigate` (Navigation API) and
+  `popstate` listeners, before the router renders. React Router 8 renders back/forward
+  before `popstate`, so the `navigate` capture is what makes Inner work on back there.
+- **`helpers.js`:** `bezierEase(path)`, a CustomEase-style curve as a plain function ease,
+  so presets need no plugin. Inner uses the demo's exact curve.
+- **`sync.mjs`:** shape coverage can now also be measured from `clip-path: inset()`.
+  `snapshot` presets must provide a `slot`.
+- **Gallery `?selftest`:** for snapshot presets, it checks that the copy shows the old page,
+  doesn't contain the overlay itself, is unclipped while covered, and is cleared afterwards.
+- **Update an install:** `install.mjs --project <app> --force`. It adds
+  `core/snapshot.js` and `core/presets/inner.js`.
+
 ## 2.1.1
 
 - Renamed the curved SVG wave transition from **Tide** to **Curvy** (`preset="curvy"`). `tide`

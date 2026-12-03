@@ -6,6 +6,7 @@ import iris from './iris.js';
 import scanline from './scanline.js';
 import shutter from './shutter.js';
 import curvy from './curvy.js';
+import inner from './inner.js';
 
 /** Every preset, keyed by name, in display order. */
 export const PRESETS = {
@@ -16,6 +17,7 @@ export const PRESETS = {
   scanline,
   shutter,
   curvy,
+  inner,
 };
 
 /** Preset used when none is given. */

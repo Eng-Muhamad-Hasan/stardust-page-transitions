@@ -18,10 +18,14 @@
  */
 import { gsap } from 'gsap';
 import { OVERSCALE } from './helpers.js';
+import { captureScreen, pageBackground, placeSnapshot } from './snapshot.js';
 import { PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset } from './presets/index.js';
 
 /** Version of the installed files (see CHANGELOG.md in the skill). */
-export const VERSION = '2.1.1';
+export const VERSION = '2.2.0';
+
+// A capture taken just before an instant cover (prepareInstant) is used if it's this fresh.
+const SHOT_MAX_AGE_MS = 1500;
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -125,6 +129,24 @@ export function createPixelTransition(el, options = {}) {
       return cell;
     });
     el.replaceChildren(frag);
+  };
+
+  // `snapshot: true` presets (Inner) get a live copy of the screen as it is right now. Taken
+  // before the overlay shows, and excluding the overlay itself.
+  let pendingShot = null; // { snapshot, at } from prepareInstant()
+  const capture = (p = preset) => (p.snapshot ? captureScreen({ doc: el.ownerDocument, exclude: el }) : null);
+  // Put it in the layer's `slot` (after show(): restoring its scroll position needs layout).
+  // Without a capture (back/forward with nothing captured) the slot shows the page colour.
+  const placeCapture = (snapshot) => {
+    const slot = layer?.slot;
+    if (!preset.snapshot || !slot) return;
+    if (snapshot) {
+      slot.style.background = '';
+      placeSnapshot(slot, snapshot);
+    } else {
+      slot.replaceChildren();
+      slot.style.background = pageBackground(el.ownerDocument);
+    }
   };
 
   // Jump straight to "fully covered" (back/forward, reduced motion).
@@ -261,9 +283,11 @@ export function createPixelTransition(el, options = {}) {
       stop();
       use(override);
       build();
+      const snapshot = capture(); // before the overlay shows
       setState('covering');
       show();
-      const ctx = context(dir);
+      placeCapture(snapshot);
+      const ctx = { ...context(dir), snapshot };
       const pageEl = resolveTarget(page ?? defaultPage);
       const timeline = gsap.timeline();
 
@@ -303,7 +327,10 @@ export function createPixelTransition(el, options = {}) {
         styledPages.add(pageEl);
       }
       const timeline = gsap.timeline();
-      const onEnd = () => cleanPages();
+      const onEnd = () => {
+        cleanPages();
+        layer?.clear?.(); // e.g. drop Inner's snapshot (it holds a copy of the old page)
+      };
 
       if (prefersReducedMotion()) {
         if (pageEl) gsap.set(pageEl, { clearProps: 'opacity' });
@@ -316,20 +343,45 @@ export function createPixelTransition(el, options = {}) {
       return run(timeline, 'idle', { onEnd });
     },
 
-    /** Cover immediately (browser back/forward, where the route has already changed). */
+    /**
+     * Cover immediately (browser back/forward, where the route has already changed). A
+     * snapshot preset uses the capture from prepareInstant(); without one it shows the
+     * backdrop colour instead of the old page.
+     */
     coverInstant({ preset: override } = {}) {
       stop();
       use(override);
       build();
+      const fresh = pendingShot && performance.now() - pendingShot.at < SHOT_MAX_AGE_MS;
+      const snapshot = preset.snapshot && fresh ? pendingShot.snapshot : null;
+      pendingShot = null;
       setState('covered');
       show();
-      fillNow(context('forward'));
+      placeCapture(snapshot);
+      fillNow({ ...context('forward'), snapshot });
       return Promise.resolve(true);
+    },
+
+    /**
+     * Capture the screen now, for a coverInstant() that is about to follow (call it when a
+     * navigation starts that you didn't initiate, before the router renders the new page).
+     * Does nothing unless idle and the preset is a snapshot preset.
+     */
+    prepareInstant({ preset: override } = {}) {
+      if (state !== 'idle') return;
+      const p = override ? resolvePreset(override) : defaultPreset;
+      if (!p.snapshot) return;
+      // One navigation can fire several events (navigate, then popstate). Keep the first
+      // capture: by the later event the router may already show the new page.
+      if (pendingShot && performance.now() - pendingShot.at < 300) return;
+      pendingShot = { snapshot: capture(p), at: performance.now() };
     },
 
     destroy() {
       stop();
       cleanPages(); // the leaving page and a page caught mid-reveal
+      layer?.clear?.();
+      pendingShot = null;
 
       el.replaceChildren();
       cells = [];

@@ -43,11 +43,12 @@ package.json                     "type": "module" so the scripts run on Node 18+
 assets/
   core/                          copied into projects as <component folder>/core/
     engine.js                    state machine; exports VERSION
-    helpers.js                   OVERSCALE, vh/vw, viewportOrigin, gridStagger, rowStagger, byDir, mountPath, definePreset
+    helpers.js                   OVERSCALE, vh/vw, viewportOrigin, gridStagger, rowStagger, byDir, bezierEase, mountPath, definePreset
+    snapshot.js                  live copy of the screen for snapshot presets (browser-only; engine uses it)
     overlay.css                  the fixed overlay + cells
     preset-names.d.ts            GENERATED: PixelPreset type, used by every adapter
     presets/
-      <name>.js                  one transition per file (source of truth); curvy.js = shape preset example
+      <name>.js                  one transition per file (source of truth); curvy.js = shape, inner.js = snapshot example
       _template.js               starting point for new-preset.mjs (never installed)
       index.js                   GENERATED registry: PRESETS, DEFAULT_PRESET, PRESET_ALIASES, getPreset
   adapters/
@@ -139,6 +140,32 @@ cover: ({ gsap, layer, dir }) => gsap.timeline()
 Before reaching for `mount`, note a grid already covers more than it seems: a `1 × 1` grid is
 a full-screen curtain (animate `clipPath` for a circle or a wipe), `1 × N` vertical blinds,
 `N × 1` horizontal slats. Canvas or WebGL effects would use `mount` the same way as Curvy.
+
+### Snapshot presets (the old page and the new page together)
+
+Some transitions show both pages at once (Inner: the old page sinks back while the new one
+is uncovered). Routers replace the old page the moment the route changes, so a preset with
+`snapshot: true` animates a live copy of the screen instead:
+
+1. `cover()` captures the screen (`core/snapshot.js`, before the overlay shows), puts it in
+   the preset's `layer.slot`, then runs the preset's cover. Inner's cover is a zero-length
+   `set()`, so the screen looks unchanged and navigation starts at once.
+2. The route changes under the copy; `reveal()` animates the copy (Inner: clip it away from
+   the bottom while it scales, lifts and dims) over the real new page.
+3. At the end the engine calls `layer.clear()` to drop the copy.
+
+The copy lives in a shadow root with constructed copies of the page's stylesheets. It is
+scrolled like the page, freezes CSS animations, keeps form values, canvas pixels and video
+frames, and replaces custom elements with plain boxes. AGENTS.md has why each is needed.
+Back/forward and plain links in React are covered instantly after the router renders, so the
+adapter calls `engine.prepareInstant()` from capture-phase `navigate`/`popstate` listeners to
+copy the old page first. Coverage for these presets is measured on `clip-path: inset()`
+(sync.mjs) and, in the gallery self-test, on the real copy.
+
+Limits (documented in the preset's details): the copy is static (videos show their current
+frame, iframes an empty box, web components only their light DOM), and selectors that need
+`body`/`html` elements themselves (`body.home .x`) don't match inside it; class-based ones do,
+because the copy's wrappers carry the `html` and `body` classes.
 
 ## Adding a framework
 

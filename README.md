@@ -1,9 +1,10 @@
 # Stardust page transitions
 
 A [Claude](https://claude.com/claude-code) skill that adds page transitions to **Astro**,
-**Next.js (App Router)** and **React Router** projects. A grid of squares, or a curved SVG
-wave, covers the screen while the route changes, then clears to reveal the new page. The
-leaving and arriving pages move with it, and the browser back button plays a mirrored version.
+**Next.js (App Router)** and **React Router** projects. A grid of squares or a curved SVG
+wave covers the screen while the route changes, then clears to reveal the new page, or (Inner)
+the old page sinks back while the new one rises over it. The leaving and arriving pages move
+with it, and the browser back button plays a mirrored version.
 
 <!-- Add a short GIF of the transitions here (record it from the preview gallery). -->
 
@@ -18,6 +19,7 @@ leaving and arriving pages move with it, and the browser back button plays a mir
 | Scanline Flash | `scanline` | Thin horizontal bars stretch shut while the page over-exposes to white | bold, glitchy |
 | Shutter | `shutter` | Solid blocks slide shut left to right like shutters; the page glides aside | clean, corporate |
 | Curvy | `curvy` | A curved wave rises from the bottom, covers the screen and rolls off the top | fluid, elegant |
+| Inner | `inner` | The page sinks back into the dark while the new page rises over it from the bottom | layered, cinematic |
 
 Watch them all before choosing:
 
@@ -75,7 +77,7 @@ Next.js (`app/layout`) and React Router (root layout):
 ```
 
 `prefers-reduced-motion` gets a short fade instead. Browser back replays the transition that
-brought you to the page, mirrored.
+brought you to the page, mirrored (Inner plays its one animation both ways).
 
 ## Supported
 
@@ -92,8 +94,8 @@ Firefox, or with Astro 7, Next.js 13–15 or React Router 6–7.
 
 ## Contributing
 
-Each transition is one file in `assets/core/presets/`: a grid of cells, or its own SVG layer
-(see `curvy.js`). Start a new one with
+Each transition is one file in `assets/core/presets/`: a grid of cells, its own SVG layer
+(see `curvy.js`), or a live copy of the page (see `inner.js`). Start a new one with
 `node scripts/new-preset.mjs <name>` and finish with `node scripts/sync.mjs`, which checks it
 and regenerates the docs and types. See [AGENTS.md](AGENTS.md) and
 [references/architecture.md](references/architecture.md). Changes are listed in
@@ -104,6 +106,8 @@ and regenerates the docs and types. See [AGENTS.md](AGENTS.md) and
 The six grid transitions are based on the [Codrops "Pixel Transition" demos](https://tympanus.net/codrops/?p=71437)
 (MIT), after an animation by [Niccolò Miranda](https://www.instagram.com/niccolomiranda/).
 Curvy is based on [Codrops Sketch 021, "SVG Path Page Transition (Vertical)"](https://tympanus.net/Sketches/021-svg-path-page-transition-vertical/)
-(MIT). Animation by [GSAP](https://gsap.com), installed separately under its own license.
+(MIT). Inner is based on the Codrops tutorial ["Building Asynchronous Page Transitions in
+Vanilla JavaScript"](https://tympanus.net/codrops/?p=109206) (MIT, per its demo's README).
+Animation by [GSAP](https://gsap.com), installed separately under its own license.
 
 [MIT](LICENSE)

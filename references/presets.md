@@ -22,6 +22,7 @@ and a shape preset's paths all share one structure so GSAP can morph between the
 | Scanline Flash | `scanline` | `demo5`, `flash` | 20×4 | `rgb(20, 21, 19)` | bold, glitchy |
 | Shutter | `shutter` | `demo6`, `wipe` | 6×11 | `rgb(84, 87, 84)` | clean, corporate |
 | Curvy | `curvy` | `curve`, `tide` | SVG path | `#000` | fluid, elegant |
+| Inner | `inner` | — | page snapshot | `#000` | layered, cinematic |
 
 ## Pixel Rain · `rain`
 
@@ -102,6 +103,18 @@ A curved wave rises from the bottom, covers the screen and rolls off the top.
 - Morphing `d` repaints the shape every frame (not compositor-only like transforms); it is one element, so the cost is small.
 - Credit: Codrops Sketch 021 "SVG Path Page Transition (Vertical)" (MIT).
 
+## Inner · `inner`
+
+The page sinks back into the dark while the new page rises over it from the bottom.
+
+- Layer: page snapshot, colour `#000`.
+- Cover is instant: the engine copies the visible page into the overlay (`snapshot: true`), so the route can change at once.
+- Reveal: the old page sinks back (`y -30vh`, `scale 0.8`, `opacity 0.4`) into the backdrop colour while the new page is uncovered from the bottom (`clip-path: inset()`), together, 0.7 s on the demo's custom ease. Browser back plays the same animation (one animation, as in the demo).
+- The backdrop behind the sinking page is the transition colour (`#000` in the demo).
+- Browser back/forward in React captures the page just before the router renders (Navigation API / capture-phase popstate); if nothing could be captured, a page-coloured sheet sinks back instead.
+- The copy is static: videos show their current frame, iframes an empty box, web components only their light-DOM content.
+- Credit: Codrops tutorial "Building Asynchronous Page Transitions in Vanilla JavaScript" (MIT per its README).
+
 ## Original demo themes
 
 If the developer wants the full original look (usually the site's own palette is better):
@@ -115,3 +128,4 @@ If the developer wants the full original look (usually the site's own palette is
 | scanline | `#394235` | `#000` | `#c4b478 → #815615` | `rgb(20, 21, 19)` |
 | shutter | `#7f837f` | `#000` | `#000` | `rgb(84, 87, 84)` |
 | curvy | `#f3efe6` | `#000` | `none (second view #cbb37e)` | `#000` |
+| inner | `#fff (page), #000 (behind)` | `#000` | `none` | `#000` |

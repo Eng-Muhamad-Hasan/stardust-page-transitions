@@ -36,8 +36,12 @@ jsDelivr, so it needs network access.
   change to `CHANGELOG.md`.
 - **Keep each preset's `credit`.** The six grid presets are based on the Codrops "Pixel
   Transition" demos (MIT), after an animation by Niccolò Miranda; Curvy on Codrops Sketch 021
-  (codrops-sketches, MIT 2022). A preset ported from someone's MIT code also needs their
-  notice added to `LICENSE`, verbatim.
+  (codrops-sketches, MIT 2022); Inner on the Codrops tutorial "Building Asynchronous Page
+  Transitions in Vanilla JavaScript" (MIT per its README, no license file shipped). A preset
+  ported from someone's MIT code also needs their notice added to `LICENSE`, verbatim (or a
+  credit stating why there is none).
+- **Presets don't import GSAP plugins.** Use `bezierEase(path)` from helpers.js for a
+  CustomEase curve; it's a plain function ease, so no plugin registration in projects.
 - **Naming:** a preset is named for what you *see* (Pixel Rain, Shutter), not how it's coded.
   The key is what developers type in props: lowercase, one word, equal to the file name.
   `off`, `none`, `false` and `default` are reserved.
@@ -61,6 +65,26 @@ jsDelivr, so it needs network access.
   commands, same number count): GSAP morphs `d` number by number, and `sync.mjs` rejects a
   mismatch. Its cover must end covering 100% of the viewBox and its reveal 0% (sync.mjs
   samples the flattened path; the gallery self-test re-checks with `getBBox()`).
+- **Snapshot presets (Inner).** A transition that shows the old and new page together can't
+  use the real old page: routers replace it. `snapshot: true` makes the engine put a live
+  copy of the screen (`core/snapshot.js`) into the preset's `layer.slot` when the transition
+  starts, so the cover is instant and the reveal animates the copy over the new page. Design
+  choices, each fixing a real problem:
+  - **Shadow root:** the copy's ids, radio groups and styles can't clash with the page.
+  - **Constructed stylesheets:** Astro removes the old page's `<style>`s on swap, and a
+    cloned `<link>` would flash unstyled.
+  - **Custom elements replaced by plain boxes:** an Astro island would otherwise hydrate
+    twice.
+  - **A scroll container at the page's scroll position:** sticky elements stay where they
+    were.
+  - **Frozen CSS animations:** entrance animations would otherwise restart.
+  
+  For back/forward and plain links (instant covers), the React adapter calls
+  `engine.prepareInstant()` in capture-phase `navigate`/`popstate` listeners, before the
+  router renders, and the engine keeps the first capture of a burst. Without a capture, a
+  page-coloured sheet stands in.
+- **Inner plays one animation both ways** (the owner's choice, as in the demo): its reveal
+  ignores `dir`.
 - **Cover overlap: `OVERSCALE` (1.03) on both axes.** Edge-to-edge cells leave antialiased
   seams at fractional device-pixel ratios (125 % on Windows). Scanline Flash once scaled
   only `scaleY` and showed a white line down the middle. `sync.mjs` now rejects this.
@@ -125,8 +149,13 @@ Traps:
 - **Test in the foreground browser tab.** Background tabs pause `requestAnimationFrame`, so
   GSAP stalls mid-transition and the results look like bugs. Editing a file the browser pane
   shows can open it in a new tab and push the gallery to the background mid-test.
-- **`/?selftest` takes ~25 s** (7 presets × 2 directions). Poll `window.__selftest` across
+- **`/?selftest` takes ~30 s** (8 presets × 2 directions). Poll `window.__selftest` across
   more than one script call instead of one long wait.
+- **The tab running a test must be the front tab in the pane**, not just a visible pane:
+  starting another app's dev server opens its tab in front and pauses the gallery's
+  animations (the self-test then never finishes). `tabs_select` the gallery tab first.
+- **Snapshot fidelity check:** a route with a slow loader holds the cover, so a screenshot
+  before the click and one during the hold must look identical.
 - **Compare overlay geometry against the overlay's own box, not `innerWidth`/`innerHeight`**:
   those include the page's scrollbar, the fixed overlay doesn't.
 - **Browser automation may cut a script off when the URL changes**, even a client-side

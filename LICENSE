@@ -81,5 +81,14 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 
+The "inner" transition is based on the demo of the Codrops tutorial "Building
+Asynchronous Page Transitions in Vanilla JavaScript":
+https://tympanus.net/codrops/?p=109206
+The demo's README states that it is released under the MIT License. The demo was
+provided without a license file or copyright line, so no notice text can be
+reproduced here; this credit stands in its place.
+
+--------------------------------------------------------------------------------
+
 GSAP is not included in this repository. Projects install it themselves and use
 it under GreenSock's own license (https://gsap.com/standard-license).

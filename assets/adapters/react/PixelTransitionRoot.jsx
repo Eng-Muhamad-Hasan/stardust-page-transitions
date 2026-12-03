@@ -83,19 +83,36 @@ export function PixelTransitionRoot({ navigate, pathname, preset = 'rain', color
     [target]
   );
 
-  // Remember history traversals (back/forward) so the reveal can mirror itself.
+  // Route changes we didn't start (back/forward, a plain <Link>) are covered instantly when
+  // they commit. Here, before the router renders: remember traversals so the reveal can mirror
+  // itself, and let snapshot presets (Inner) copy the old page while it's still on screen.
+  // Capture phase, so these run before the routers' own listeners.
   useEffect(() => {
-    const mark = () => {
+    const prepare = (traverse) => {
+      const engine = engineRef.current;
+      if (!engine || engine.state !== 'idle') return;
+      const preset = traverse ? arrivedWithRef.current.get(pathRef.current) : undefined;
+      if (preset === false) return;
+      engine.prepareInstant({ preset });
+    };
+    const onPopstate = () => {
       traversedAtRef.current = performance.now();
+      prepare(true);
     };
     const onNavigate = (e) => {
-      if (e.navigationType === 'traverse') mark();
+      if (e.navigationType === 'traverse') {
+        traversedAtRef.current = performance.now();
+        prepare(true);
+      } else if (e.destination?.url) {
+        const url = new URL(e.destination.url);
+        if (url.origin === window.location.origin && url.pathname !== pathRef.current) prepare(false);
+      }
     };
-    window.addEventListener('popstate', mark, true);
-    window.navigation?.addEventListener?.('navigate', onNavigate);
+    window.addEventListener('popstate', onPopstate, true);
+    window.navigation?.addEventListener?.('navigate', onNavigate, true);
     return () => {
-      window.removeEventListener('popstate', mark, true);
-      window.navigation?.removeEventListener?.('navigate', onNavigate);
+      window.removeEventListener('popstate', onPopstate, true);
+      window.navigation?.removeEventListener?.('navigate', onNavigate, true);
     };
   }, []);
 

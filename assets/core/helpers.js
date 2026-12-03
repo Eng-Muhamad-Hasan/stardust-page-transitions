@@ -41,6 +41,41 @@ export const rowStagger = (grid, { each = 0.03, jitter = 5, reverse = false } = 
 /** Pick a value for the forward or the back (browser back/forward) direction. */
 export const byDir = (dir, forward, back) => (dir === 'back' ? back : forward);
 
+/**
+ * A GSAP ease from a CustomEase-style path ("M0,0 C x1,y1 x2,y2 x3,y3 …", any number of cubic
+ * segments), without the CustomEase plugin: GSAP accepts any (progress) => value function as
+ * an ease. Keeps presets free of plugin registration. Paste curves from https://gsap.com/docs/v3/Eases/CustomEase
+ */
+export const bezierEase = (path) => {
+  const n = (path.match(/-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/gi) ?? []).map(Number);
+  const cubic = (a, b, c, d, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
+  const xs = [];
+  const ys = [];
+  let [x0, y0] = n;
+  for (let i = 2; i + 5 < n.length; i += 6) {
+    const [x1, y1, x2, y2, x3, y3] = n.slice(i, i + 6);
+    for (let k = xs.length ? 1 : 0; k <= 200; k++) {
+      const t = k / 200;
+      xs.push(cubic(x0, x1, x2, x3, t));
+      ys.push(cubic(y0, y1, y2, y3, t));
+    }
+    [x0, y0] = [x3, y3];
+  }
+  return (p) => {
+    if (p <= 0) return 0;
+    if (p >= 1) return 1;
+    let lo = 0;
+    let hi = xs.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (xs[mid] < p) lo = mid;
+      else hi = mid;
+    }
+    const span = xs[hi] - xs[lo] || 1;
+    return ys[lo] + ((p - xs[lo]) / span) * (ys[hi] - ys[lo]);
+  };
+};
+
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**

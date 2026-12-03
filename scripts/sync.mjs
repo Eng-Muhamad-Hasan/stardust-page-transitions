@@ -15,7 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  applyAnimation, collectPaths, createFakeOverlay, createStubGsap, look, mountedPaths, num, pathCoverage, pathSignature,
+  applyAnimation, clipCoverage, collectPaths, createFakeOverlay, createStubGsap, look, mountedPaths, num, pathCoverage, pathSignature,
 } from './lib/simulate.mjs';
 import { CORE_DIR, DEFAULT_PRESET, PRESETS_DIR, RESERVED_NAMES, SKILL_DIR, loadPresets } from './lib/presets.mjs';
 
@@ -52,7 +52,9 @@ for (const { file, preset: p } of entries) {
     // SHAPE preset: builds its own layer instead of a grid
     if (typeof p.mount !== 'function') err(id, '`mount` must be a function ({ el }) => layer');
     if (p.grid !== undefined || p.portraitGrid !== undefined) err(id, 'a preset has either `grid` (cells) or `mount` (its own layer), not both');
+    if (p.snapshot !== undefined && typeof p.snapshot !== 'boolean') err(id, '`snapshot` must be true or false');
   } else {
+    if (p.snapshot) err(id, '`snapshot: true` needs a `mount` with a `slot` for the copy of the page');
     if (!isGrid(p.grid)) err(id, '`grid` must be { rows, columns }, positive integers, ≤ 400 cells (or define `mount`)');
     if (p.portraitGrid !== undefined && !isGrid(p.portraitGrid)) err(id, '`portraitGrid` must be like `grid`');
   }
@@ -90,13 +92,14 @@ if (!errors.length) {
         const gsap = createStubGsap();
         const cells = grid ? Array.from({ length: grid.rows * grid.columns }, (_, i) => ({ i })) : [];
         const page = { getBoundingClientRect: () => ({ left: 0, top: -400, width: w, height: h * 4 }) };
-        const ctx = { gsap, dir, grid };
+        const ctx = { gsap, dir, grid, snapshot: null };
         try {
           let layer = null;
           if (shape) {
             const overlay = createFakeOverlay();
             layer = p.mount({ el: overlay });
             for (const d of mountedPaths(overlay)) pathsUsed.set(d, `mount`);
+            if (p.snapshot && !layer?.slot) err(p.name, '`snapshot: true` presets must return a `slot` element from mount (the engine puts the copy of the page there)');
           }
           const cover = p.cover({ ...ctx, cells, layer });
           if (typeof cover?.totalDuration !== 'function') {
@@ -112,15 +115,22 @@ if (!errors.length) {
           if (shape) {
             // Same contract as the cells, measured on the shape: the cover ends covering the
             // whole screen, the reveal ends covering none of it.
+            // Coverage is measured on what the preset animates: an SVG path's `d`, or a
+            // `clip-path: inset()` on the layer.
             for (const d of [...collectPaths(cover), ...collectPaths(reveal)]) pathsUsed.set(d, where);
-            const covered = coverState.attr?.d;
-            const left = revealState.attr?.d;
-            if (!covered) err(p.name, `cover must animate the shape's \`attr: { d }\` (${where})`);
-            else if (pathCoverage(covered) < 1) {
-              err(p.name, `cover ends with the shape covering ${(pathCoverage(covered) * 100).toFixed(1)}% of the screen (${where}); must be 100%: "${covered}"`);
+            const measure = (state) =>
+              state.attr?.d ? { value: pathCoverage(state.attr.d), what: `"${state.attr.d}"` }
+                : clipCoverage(state.clipPath) != null ? { value: clipCoverage(state.clipPath), what: `clip-path ${state.clipPath}` }
+                : null;
+            const covered = measure(coverState);
+            const left = measure(revealState);
+            if (!covered) {
+              err(p.name, `cover must end with measurable coverage: animate a path's \`attr: { d }\` or the layer's \`clipPath: 'inset(…%)'\` (${where})`);
+            } else if (covered.value < 1) {
+              err(p.name, `cover ends with the shape covering ${(covered.value * 100).toFixed(1)}% of the screen (${where}); must be 100%: ${covered.what}`);
             }
-            if (left && pathCoverage(left) > 0) {
-              err(p.name, `reveal ends with the shape still covering ${(pathCoverage(left) * 100).toFixed(1)}% of the screen (${where}); must be 0%: "${left}"`);
+            if (left && left.value > 0) {
+              err(p.name, `reveal ends with the shape still covering ${(left.value * 100).toFixed(1)}% of the screen (${where}); must be 0%: ${left.what}`);
             }
           } else {
             const c = look(coverState);
@@ -269,7 +279,7 @@ function skillMd(current) {
   const names = presets.map((p) => `${p.label} (${p.name})`).join(', ');
   const description =
     `Stardust page transitions: add pixel-grid and SVG-shape page transitions to an Astro, Next.js App Router or React Router project, from a library of named GSAP presets: ${names}. ` +
-    'A grid of squares or a curved shape covers the screen while the route changes, then clears to reveal the new page, with matching motion on the leaving and arriving page, a mirrored version on browser back, per-link presets and opt-out. ' +
+    'A grid of squares or a curved shape covers the screen while the route changes, then clears to reveal the new page (or the old page sinks back as the new one rises over it), with matching motion on the leaving and arriving page, a mirrored version on browser back, per-link presets and opt-out. ' +
     'Includes a live preview gallery so the developer can watch every effect before choosing, and an install script. ' +
     'Use when the user asks for Stardust or for page transitions, route transitions, transitions between pages, a pixel/mosaic/grid/block/shutter/iris/wave/curve/liquid/SVG transition, or names one of these presets or "demo 1-6", in an Astro or React project.';
   const table = `| Name | \`preset\` | What you see | Feels |
@@ -277,6 +287,11 @@ function skillMd(current) {
 ${presets.map((p) => `| ${p.label} | \`${p.name}\` | ${p.description.replace(/\.$/, '')} | ${p.mood} |`).join('\n')}
 
 Also accepted: ${aliasPairs.map(([a, n]) => `\`${a}\`→\`${n}\``).join(', ') || 'none'}.`;
+  // Skill descriptions are capped at 1024 characters; each preset adds its label and name.
+  if (description.length > 1024) {
+    console.error(`✖ SKILL.md description would be ${description.length} characters (limit 1024). Shorten the template in skillMd() in scripts/sync.mjs (e.g. list preset names only, without labels).`);
+    process.exit(1);
+  }
   return current
     .replace(/^description: .*$/m, `description: ${description}`)
     .replace(

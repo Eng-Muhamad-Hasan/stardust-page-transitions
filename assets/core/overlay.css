@@ -40,6 +40,26 @@
   fill: var(--pixel-transition-color, var(--pt-preset-color, #000));
 }
 
+/* Snapshot presets (Inner): the backdrop clips away, the copy of the old page sinks back in it.
+   No overscan: the copy must line up with the real page pixel for pixel. */
+.pt-inner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--pixel-transition-color, var(--pt-preset-color, #000));
+}
+
+.pt-inner-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pt-overlay[data-pt-state] .pt-inner,
+.pt-overlay[data-pt-state] .pt-inner-page {
+  will-change: transform, opacity, clip-path;
+}
+
 /* Promote the cells to their own layers only while they animate. */
 .pt-overlay[data-pt-state] .pt-cell {
   will-change: transform, opacity;

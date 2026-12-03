@@ -256,6 +256,12 @@
           const coveredBox = shape?.getBBox();
           const layerRect = layerEl?.getBoundingClientRect();
           const overlayRect = overlay.getBoundingClientRect(); // the screen minus any scrollbar
+          // Snapshot presets: the copy must show the page as it was, minus the overlay itself.
+          const pageTitle = main.querySelector('h1')?.textContent;
+          const snapHost = overlay.querySelector('.pt-snapshot');
+          const snapTitle = snapHost?.shadowRoot?.querySelector('main h1, #main h1, h1')?.textContent;
+          const snapHasOverlay = !!snapHost?.shadowRoot?.querySelector('.pt-overlay, .pt-cell, .pt-inner');
+          const innerClip = overlay.querySelector('.pt-inner') && getComputedStyle(overlay.querySelector('.pt-inner')).clipPath;
           render(dir === 'forward' ? nextPage() : prevPage());
           const revealed = await engine.reveal({ dir });
           await new Promise((r) => setTimeout(r, 30));
@@ -265,7 +271,15 @@
           const problems = [];
           if (!covered || !revealed) problems.push('promise resolved false');
           if (g && cells !== g.rows * g.columns) problems.push(`grid ${cells} cells, expected ${g.rows * g.columns}`);
-          if (!g) {
+          if (!g && p.snapshot) {
+            if (!snapHost) problems.push('no snapshot in the overlay while covered');
+            else {
+              if (snapTitle !== pageTitle) problems.push(`snapshot shows "${snapTitle}", page showed "${pageTitle}"`);
+              if (snapHasOverlay) problems.push('snapshot copied the overlay itself');
+              if (innerClip && !/inset\(0(px|%)?\)|^none$/.test(innerClip.replace(/\s+0(px|%)?/g, ''))) problems.push(`layer clipped while covered: ${innerClip}`);
+            }
+            if (overlay.querySelector('.pt-snapshot')) problems.push('snapshot not cleared after the reveal');
+          } else if (!g) {
             if (!shape || !layerEl) problems.push('no .pt-layer / .pt-shape mounted');
             else {
               const full = coveredBox.x <= 0 && coveredBox.y <= 0 && coveredBox.x + coveredBox.width >= 100 && coveredBox.y + coveredBox.height >= 100;
